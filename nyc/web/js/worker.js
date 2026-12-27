@@ -1196,6 +1196,47 @@ function buildTile(t) {
     }
   }
 
+  // ground add-ons (js/ground/): rocks, walls, steps, shores...
+  const near_ = GROUND.size ? tileKit(ox, oy, 50) : null,
+    far_ = GROUND.size ? tileKit(ox, oy, 20) : null;
+  if (GROUND.size) {
+    const g2 = (u, v) => (u >= 0 && v >= 0 && u < TS && v < TS ? ((v / 2) | 0) * 250 + ((u / 2) | 0) : -1),
+      T = {
+        t,
+        x0: ox,
+        n0: oy,
+        size: TS,
+        near: near_,
+        far: far_,
+        streets: E,
+        areas: polys,
+        buildings: blds,
+        h: (u, v) => Terrain.at(u + ox, v + oy),
+        slope: (u, v, r = 6) => Terrain.slope(u + ox, v + oy, r),
+        at: (u, v) => (g2(u, v) < 0 ? 1 : grid[g2(u, v)]),
+        deck: (u, v) => (g2(u, v) < 0 ? 0 : deckH[g2(u, v)] / 3),
+        onRoad: (u, v) => paths.has(((u / 4) | 0) * 1000 + ((v / 4) | 0)),
+        in: (area, u, v) => inP(area.rs, u, v),
+        block: (poly) => fill([poly], 1),
+        tree: (u, v, size, seed) => trees.push(u, -v, size, seed),
+        clearTrees(u, v, r) {
+          for (let i = trees.length - 4; i >= 0; i -= 4) if (Math.hypot(trees[i] - u, -trees[i + 1] - v) < r) trees.splice(i, 4);
+        },
+        lamp: (u, v, yaw, park = true) => lamps.push(u, 0, -v, yaw, park ? 2 : 0),
+        car: (u, v, yaw, r) => cars.push(u, -v, yaw, r),
+      };
+    for (const a of GROUND.values()) {
+      T.rand = rnd(t * 7919 + [...a.id].reduce((s, c) => s * 31 + c.charCodeAt(0), 7));
+      try {
+        a.tile(T);
+      } catch (e) {
+        if (!a.told) postMessage({ type: 'error', of: 'landmark', id: a.id, msg: String((e && e.stack) || e) });
+        a.told = true;
+      }
+    }
+    lights.push(...near_.lights, ...far_.lights);
+  }
+
   // shop signs from real businesses, hung on the nearest street wall
   const signs = [];
   if (has(4)) {
@@ -1276,6 +1317,8 @@ function buildTile(t) {
   Object.assign(out, {
     solid: B.done(),
     detail: D.done(),
+    addN: near_?.B.ni ? near_.B.done() : null,
+    addF: far_?.B.ni ? far_.B.done() : null,
     ground: G.done(),
     lamps: F(lamps),
     sig: seat(sig, 4, 1, [0, -1, 1, 2, 3]),
@@ -1591,10 +1634,16 @@ function markFileRun(id, f) {
     f();
   } catch (e) {
     LANDMARKS.delete(id);
+    GROUND.delete(id);
     postMessage({ type: 'error', of: 'landmark', id, msg: String((e && e.stack) || e) });
   }
 }
-importScripts('landmarks/all.js' + (only !== null ? '?only=' + only : ''));
+for (const d of ['landmarks', 'ground'])
+  try {
+    importScripts(d + '/all.js' + (only !== null ? '?only=' + only : ''));
+  } catch (e) {
+    postMessage({ type: 'error', of: 'landmark', id: d, msg: String(e) });
+  }
 
 onmessage = async ({ data: m }) => {
   try {

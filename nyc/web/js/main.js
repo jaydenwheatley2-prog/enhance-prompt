@@ -699,6 +699,15 @@ function mount(T, g) {
     };
   if (g.solid) put(new THREE.Mesh(geo(g.solid), mat.solid), 1e9, 0, true);
   if (g.detail) put(new THREE.Mesh(geo(g.detail), mat.detail), 'detail', 0, false);
+  for (const [k, sc, max] of [
+    ['addN', 0.2, 'detail'],
+    ['addF', 0.5, 1e9],
+  ])
+    if (g[k]) {
+      const me = new THREE.Mesh(geo(g[k]), mat.solid);
+      me.scale.setScalar(sc);
+      put(me, max, 0, true);
+    }
   const q = g.ground,
     P = new THREE.BufferAttribute(q.P, 4),
     A = new THREE.BufferAttribute(q.Q, 4),

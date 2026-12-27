@@ -11,21 +11,21 @@ const TYPE = {
   '.webp': 'image/webp',
   '.css': 'text/css',
 };
-const ids = (d) =>
+const ids = (d, root = WEB) =>
   fs
-    .readdirSync(path.join(WEB, 'js', d))
+    .readdirSync(path.join(root, 'js', d))
     .filter((f) => f.endsWith('.js') && f !== 'list.js' && f !== 'all.js')
     .map((f) => f.slice(0, -3))
     .sort();
-// js/landmarks/all.js and js/life/list.js are made from whatever files are in the folder, so nobody edits a shared list
-const listFile = (d) =>
-  `// Made by tools/list.js from the files in this folder. Do not edit.\nexport default ${JSON.stringify(ids(d))};\n`;
-// every landmark file in one script. Files that do not parse are left out, and reported
-const bundle = (only) =>
-  ids('landmarks')
+// js/landmarks/all.js, js/ground/all.js and js/life/list.js are made from whatever files are in the folder, so nobody edits a shared list
+const listFile = (d, root) =>
+  `// Made by tools/list.js from the files in this folder. Do not edit.\nexport default ${JSON.stringify(ids(d, root))};\n`;
+// every landmark (or ground) file in one script. Files that do not parse are left out, and reported
+const bundle = (only, root = WEB, dir = 'landmarks') =>
+  ids(dir, root)
     .filter((i) => only === undefined || only.split(',').includes(i))
     .map((i) => {
-      const src = fs.readFileSync(path.join(WEB, 'js/landmarks', i + '.js'), 'utf8');
+      const src = fs.readFileSync(path.join(root, 'js', dir, i + '.js'), 'utf8');
       try {
         new (require('vm').Script)(`(() => {${src}\n})`, { filename: i + '.js' });
       } catch (e) {
@@ -39,21 +39,16 @@ const bundle = (only) =>
 exports.bundle = bundle;
 exports.ids = ids;
 exports.listFile = listFile;
-exports.serve = (port = 0) =>
+exports.serve = (port = 0, root = WEB) =>
   new Promise((ok) => {
     const s = http.createServer((q, r) => {
       const u = decodeURIComponent(q.url.split('?')[0]),
         m = u.match(/^\/js\/(life)\/list\.js$/),
+        g = u.match(/^\/js\/(landmarks|ground)\/all\.js$/),
         only = new URL(q.url, 'http://x').searchParams.get('only') ?? undefined,
-        f = path.join(WEB, u === '/' ? 'index.html' : u);
+        f = path.join(root, u === '/' ? 'index.html' : u);
       try {
-        const b = m
-          ? listFile(m[1])
-          : u === '/js/landmarks/all.js'
-            ? bundle(only)
-            : f.startsWith(WEB)
-              ? fs.readFileSync(f)
-              : null;
+        const b = m ? listFile(m[1], root) : g ? bundle(only, root, g[1]) : f.startsWith(root) ? fs.readFileSync(f) : null;
         if (b === null) throw 0;
         r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
         r.end(b);

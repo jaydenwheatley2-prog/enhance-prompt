@@ -529,6 +529,14 @@ class Kit {
     return this;
   }
 }
+// ---------- ground add-ons: files in js/ground/ that put things on every 500 m map tile ----------
+const GROUND = new Map();
+function groundAddon(def) {
+  def.id = markFile;
+  GROUND.set(def.id, def);
+}
+// a toolkit whose u, v are metres east and north of the tile's south-west corner and whose y is the real height above the sea
+const tileKit = (ox, oy, q) => new Kit({ at: [ox, oy], yaw: 0, ground: 0, q }, false);
 const markGround = (d) => {
   if (typeof d.ground === 'number') return d.ground;
   const P = d.clear?.[0] || [d.at],

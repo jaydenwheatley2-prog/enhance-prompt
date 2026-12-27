@@ -10,6 +10,7 @@ A 3D map of New York City in WebGL 2 (three.js r170, no build step). `web/` is t
 - Put pictures and scratch files in `/tmp/claude-0/s/992273135674/scratchpad/shots/<your id>/`, nowhere else.
 - Work from facts: real dimensions, dates, materials, layout. Use what you know and the footprints in the map data. If you are unsure of a number, use a sensible one and do not claim it is exact.
 - No real brand logos or artwork. Plain lettering of a building's own name is fine.
+- Clear a map building only when your model replaces that same real thing (small map blocks for a statue or fountain you build count too).
 - Do not spawn other agents. Aim to finish in 25 tool calls or so. Look at your own pictures and fix what looks wrong before you finish.
 - Finish with a short report: what you made, triangle counts or timings, what you checked, anything that is not right.
 
@@ -27,6 +28,7 @@ node tools/where.js "Chrysler Building" 60                 the same, by name
 node tools/look.js OUT.jpg --solo --only ID @ID @ID,60,3,200    pictures of a landmark on bare ground (about 5 s)
 node tools/look.js OUT.jpg --only ID @ID,120,40,225,14 x,n,h,yaw,pitch,hour    the same in the real city (about 15 s)
 node tools/wtest.js                                        checks every map file and landmark builds
+node tools/perf.js [--phone] [--base OTHER/web] [VIEW]     speed, memory and download size, against another copy if given
 ```
 
 `@ID,distance,height,bearing,hour`: bearing is where the camera stands, in degrees (0 east of it, 90 north). `--rain 0..1 --fog 0..1` (use `--rain 0.2 --fog 0.2` for a clear look), `--size 640x360`, `--tier low|medium|high`. Hour 14 is day, 20.4 is dusk, 23 is night. Several views make one sheet. Read the JPEG to see it.
@@ -108,7 +110,7 @@ export function init(api) {
 - Nothing may pop in close by: appear beyond about 150 m, or out of sight.
 - Vehicles in traffic: `api.vehicle({ id, geo, length, share, city, parked, speed, paint, variant, maxRoad })`. See the calls to `vehicle(` in `web/js/main.js` and the part numbers in the CAR section of `propFrag` in `web/js/shaders.js`.
 
-Useful street-level test views (x,n,h,yaw,pitch,hour): Times Square `1186,5262,1.8,1.22,0.05,20`; Dumbo `940,-800,1.8,1.9,0.05,14`; Flushing `14329,5522,1.8,1.9,0.05,14`; Harlem `4300,11050,1.8,1.06,0.05,14`.
+Useful street-level test views (x,n,h,yaw,pitch,hour): Times Square `1186,5262,1.8,1.22,0.05,20`; Dumbo `884,-800,1.8,1.55,0.08,14`; Flushing `14329,5522,1.8,1.9,0.05,14`; Harlem `4400,10975,1.8,-0.51,0.05,14`.
 
 ## Core code
 

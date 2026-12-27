@@ -232,7 +232,7 @@ class SolidBuilder {
       C: this.C.slice(0, n * 4),
       S: this.S.slice(0, n * 4),
       I: n < 65536 ? new Uint16Array(this.I.subarray(0, this.ni)) : this.I.slice(0, this.ni),
-      box: [x0, y0, z0, x1, y1, z1].map((v) => v / this.q),
+      box: [x0, y0, z0, x1, y1, z1].map((v) => v / 10), // in the units of the mesh, before its own scale
     };
   }
 }

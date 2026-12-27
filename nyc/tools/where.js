@@ -28,7 +28,7 @@ else {
 }
 const c = vm.createContext({ console, TextDecoder, URLSearchParams, postMessage() {}, setTimeout() {} });
 c.self = c;
-c.importScripts = (...f) => f.forEach((k) => k.startsWith('landmarks/') || vm.runInContext(fs.readFileSync(W + k, 'utf8'), c));
+c.importScripts = (...f) => f.forEach((k) => /^(landmarks|ground)\//.test(k) || vm.runInContext(fs.readFileSync(W + k, 'utf8'), c));
 vm.runInContext(fs.readFileSync(W + 'worker.js', 'utf8') + ';globalThis.Reader=Reader;globalThis.area2=area2;', c);
 const hb = fs.readFileSync(W + '../data/height.bin');
 c.Terrain.unpack(hb.buffer.slice(hb.byteOffset, hb.byteOffset + hb.length));
