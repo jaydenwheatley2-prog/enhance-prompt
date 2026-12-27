@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rainy New York</title>
+<meta name="claude:search" content="An explorable 3D map of New York City at night in the rain, covering Manhattan, Brooklyn, Queens, the Bronx and Staten Island. People walk or fly through real streets and buildings, travel by tapping a borough map, search places, and change the hour, rain, fog and colour grade. Looks like a moody open-world city game or a 3D city explorer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--ink:#fff;--plate:#0b0b0c;--line:#3a3b3f;--dim:#b9bbc0;--hot:#fccc0a;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#07090d;color:var(--ink);font:16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}canvas#view:active{cursor:grabbing}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;background:none;cursor:pointer;padding:0 14px;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+.plate{background:var(--plate);border-top:0;box-shadow:0 1px 0 #000,0 10px 30px #0006}
+/* station sign */
+#sign{position:fixed;left:max(12px,var(--sl));top:max(12px,var(--st));max-width:min(420px,calc(100vw - 150px));padding:13px 18px 12px 14px;display:flex;gap:12px;align-items:center;border-radius:3px}
+#sign::before,#map h2::before,#look h2::before{content:"";position:absolute;left:0;right:0;top:5px;height:2px;background:#fff}
+#bul{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:21px;color:#fff;background:#666}
+#sign strong{display:block;font-size:21px;line-height:1.12;font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#sign span{display:block;color:var(--dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tools{position:fixed;right:max(12px,var(--sr));top:max(12px,var(--st));display:flex;border-radius:3px;overflow:hidden}
+#tools button{font-weight:600}#tools button+button{border-left:1px solid var(--line)}button[aria-pressed=true],button[aria-expanded=true]{background:#fff;color:#000}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,var(--sb));display:flex;align-items:center;border-radius:3px;overflow:hidden;max-width:calc(100vw - 24px)}
+#bar button{font-weight:600}#bar label{display:flex;align-items:center;gap:10px;padding:0 14px;border-left:1px solid var(--line);font-size:15px;white-space:nowrap}#clock{font-variant-numeric:tabular-nums;width:4.6em}
+input[type=range]{appearance:none;-webkit-appearance:none;height:44px;background:none;width:150px;margin:0;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:#5a5c62;border-radius:2px}input[type=range]::-moz-range-track{height:4px;background:#5a5c62;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:#fff;border:0}input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:0}
+#help{position:fixed;left:50%;bottom:calc(max(14px,var(--sb)) + 62px);transform:translateX(-50%);margin:0;color:#fff;font-size:15px;text-align:center;text-shadow:0 1px 6px #000,0 0 2px #000;transition:opacity .6s;pointer-events:none;width:min(560px,90vw)}
+/* look panel */
+#look{position:fixed;right:max(12px,var(--sr));top:calc(max(12px,var(--st)) + 56px);width:min(330px,calc(100vw - 24px));max-height:calc(100% - 150px);overflow:auto;padding:20px 18px 12px;border-radius:3px}
+#look h2,#map h2{position:static;margin:0 0 8px;font-size:20px}#look .r{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:10px;min-height:46px;font-size:15px}#look .r input[type=range]{width:100%}
+select{height:44px;width:100%;background:#1b1c1f;border:1px solid var(--line);border-radius:3px;padding:0 10px;font-size:16px}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:50px;height:28px;border-radius:14px;background:#4a4c52;position:relative;margin:8px 0;cursor:pointer}input[type=checkbox]::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;left:3px;top:3px;transition:left .15s}input[type=checkbox]:checked{background:#2a9d4a}input[type=checkbox]:checked::after{left:25px}
+#look p{color:var(--dim);font-size:13px;margin:10px 0 4px}
+/* map */
+#map{position:fixed;inset:0;background:#a6cdc9;color:#101820;display:grid;grid-template-columns:minmax(0,1fr) 330px}
+#map canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#map aside{position:relative;background:var(--plate);color:#fff;padding:22px max(18px,var(--sr)) max(14px,var(--sb)) 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+#map .top{display:flex;justify-content:space-between;align-items:center}#map .top button{background:#fff;color:#000;font-weight:600;border-radius:3px}
+#find{height:46px;border-radius:3px;border:1px solid var(--line);background:#1b1c1f;padding:0 12px;font-size:16px;width:100%;-webkit-user-select:text;user-select:text}
+#list{overflow:auto;margin:0 -8px;padding:0;list-style:none;flex:1}#list button{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;align-items:center;width:100%;text-align:left;padding:5px 8px;font-size:16px;min-height:48px;border-radius:3px;line-height:1.2}#list button:hover{background:#232427}#list i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 "Helvetica Neue",Arial,sans-serif;color:#fff}#list small{display:block;color:var(--dim);font-size:13px}
+/* touch */
+#stick{position:fixed;left:calc(max(18px,var(--sl)) + 4px);bottom:calc(max(14px,var(--sb)) + 72px);width:124px;height:124px;border-radius:50%;background:#0b0b0c80;border:2px solid #fff6;touch-action:none}#stick b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#fffc}
+#lift{position:fixed;right:max(18px,var(--sr));bottom:calc(max(14px,var(--sb)) + 78px);display:grid;gap:8px}#lift button{width:58px;height:56px;border-radius:3px;background:#0b0b0cb0;border:1px solid #fff6;font-size:14px;font-weight:600;padding:0;touch-action:none}
+/* loading */
+#load{position:fixed;inset:0;background:#07090d;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(24px,var(--sl)) calc(max(28px,var(--sb)) + 8px);transition:opacity .9s}#load.off{opacity:0;pointer-events:none}
+#load h1{font-size:clamp(38px,8vw,84px);line-height:.95;margin:0 0 14px;letter-spacing:-.035em;font-weight:700;max-width:11ch}#load p{margin:0 0 16px;color:var(--dim);max-width:52ch}#load .bar{height:4px;background:#2a2c31;max-width:520px}#load .bar i{display:block;height:100%;width:2%;background:var(--hot)}
+#art{position:absolute;inset:0;width:100%;height:100%;opacity:.95;-webkit-mask-image:linear-gradient(#000 35%,#0000 82%);mask-image:linear-gradient(#000 35%,#0000 82%)}
+body.bare #sign,body.bare #bar,body.bare #help{display:none}
+@media(max-width:760px){#map{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.05fr) minmax(0,1fr)}#map aside{padding:18px 16px max(10px,var(--sb));gap:8px}#sign{max-width:calc(100vw - 24px);right:max(12px,var(--sr));width:auto}#tools{top:calc(max(12px,var(--st)) + 78px)}#look{top:calc(max(12px,var(--st)) + 134px)}#bar{width:calc(100vw - 24px)}#bar button{padding:0 14px}#bar label{flex:1;padding:0 12px}#time{width:100%;flex:1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of New York City. Drag to look, W A S D to move."></canvas>
+<div id="sign" class="plate" role="status"><div id="bul">M</div><div><strong id="street">New York City</strong><span id="area">Manhattan</span></div></div>
+<div id="tools" class="plate"><button id="bmap" aria-expanded="false">Map</button><button id="blook" aria-expanded="false">Look</button><button id="bhide" aria-pressed="false">Hide</button></div>
+<div id="bar" class="plate"><button id="mwalk" aria-pressed="false">Walk</button><button id="mfly" aria-pressed="true">Fly</button><label for="time"><span id="clock">8:24 pm</span><input id="time" type="range" min="0" max="24" step="0.05" aria-label="Time of day"></label></div>
+<p id="help"></p>
+<div id="stick" hidden aria-hidden="true"><b></b></div>
+<div id="lift" hidden><button id="goup">Up</button><button id="godn">Down</button></div>
+<section id="look" class="plate" hidden aria-label="Look settings">
+<h2>Look</h2>
+<div class="r"><label for="srain">Rain</label><input id="srain" type="range" min="0" max="1" step="0.01"></div>
+<div class="r"><label for="sfog">Fog</label><input id="sfog" type="range" min="0" max="1" step="0.01"></div>
+<div class="r"><label for="sbloom">Bloom</label><input id="sbloom" type="range" min="0" max="1" step="0.01"></div>
+<div class="r"><label for="sgrade">Colour grade</label><select id="sgrade"></select></div>
+<div class="r"><label for="stier">Quality</label><select id="stier"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+<div class="r"><label for="crefl">Reflections</label><input id="crefl" type="checkbox"></div>
+<div class="r"><label for="cdrops">Rain on lens</label><input id="cdrops" type="checkbox"></div>
+<div class="r"><label for="ctraf">Traffic</label><input id="ctraf" type="checkbox"></div>
+<p id="stats"></p>
+<p>Map data: Overture Maps Foundation and OpenStreetMap contributors, December 2026. Heights are to scale; the ground is modelled flat.</p>
+</section>
+<section id="map" hidden aria-label="Map of the five boroughs"><canvas id="mapc"></canvas><aside><div class="top"><h2>Go anywhere</h2><button id="mclose">Close</button></div><input id="find" type="search" placeholder="Search places" aria-label="Search neighbourhoods and landmarks" autocomplete="off"><ul id="list"></ul></aside></section>
+<div id="load"><canvas id="art"></canvas><div style="position:relative"><h1>New York City, in the rain</h1><p id="loadmsg">Loading real streets and buildings for all five boroughs.</p><div class="bar"><i id="prog"></i></div></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
