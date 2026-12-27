@@ -17,7 +17,7 @@ for n,l in grp.items():
     o=0
     for i,b in l: where[i]=[n,o,len(b)]; o+=len(b)
     open(f'web/data/{n}.bin','wb').write(b''.join(b for _,b in l))
-print('pack files',len(grp))
+import shutil; shutil.copy('out/height.bin','web/data/height.bin'); print('pack files',len(grp))
 sk=P('sky'); b=bytearray()
 for t in sorted(sk): b+=struct.pack('<HI',t,len(sk[t]))+sk[t]
 open('web/data/sky.bin','wb').write(b)

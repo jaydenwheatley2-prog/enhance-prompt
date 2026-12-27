@@ -69,6 +69,10 @@ BR=[('brooklyn',(140,-303),(477,-654),41,.032),('manhattan',(719,-131),(892,-542
 ('outerbridge',(-20907,-20534),(-21135,-20550),44,.04),('henryhudson',(6676,18735),(6481,18564),43,.03),('kosciuszko',(5918,2060),(6030,1870),30,.035),('marine',(9680,-15080),(9762,-15224),17,.02)]
 hb=collections.defaultdict(float); edges=[]; adj=collections.defaultdict(list)
 need=[]
+# decks are solved in real heights: a street over a cutting stays level with its banks, one over level ground is lifted
+from scipy import ndimage as nd_
+Hg=np.load('out/height.npy'); disc=np.hypot(*np.mgrid[-2:3,-2:3])<2.3; HD=nd_.maximum_filter(Hg,footprint=disc); HC=nd_.maximum_filter(HD-Hg,footprint=disc)
+def samp(A,X): return nd_.map_coordinates(A,[(X[:,1]-Y0)/25,(X[:,0]-X0)/25],order=1,mode='nearest')
 for e in E:
     P=e[0]; 
     if e[2]: P=dens(P,22)
@@ -77,26 +81,27 @@ for ei,(P,k,br,l,n,ow,ln,sc) in enumerate(edges):
     K=key(P).tolist(); 
     if br:
         base=l*(7.2 if k==12 else 5.8)
-        X=P/10.; d=(X[-1]-X[0]); dl=math.hypot(*d)+1e-6; hh=np.full(len(P),base)
+        X=P/10.; d=(X[-1]-X[0]); dl=math.hypot(*d)+1e-6; hh=samp(HD,X)+np.maximum(0,base-samp(HC,X))
         for nme,A,B,Hh,sl in BR:
             A=np.array(A,float);B=np.array(B,float); ax=B-A; L=math.hypot(*ax); ax/=L
             r=X-A; t=r@ax; pd=np.abs(r@np.array([-ax[1],ax[0]])); out_=np.maximum(np.maximum(-t,t-L),0)
             m=(pd<36+out_*.22)&(out_<2600)
             if m.any() and abs(d@ax)/dl>.8:
                 arch=1.5*(1-((t/L-.5)*2)**2).clip(0); hh=np.where(m,np.maximum(hh,Hh+arch-out_*sl),hh)
-        for q,h in zip(K,hh): hb[q]=max(hb[q],h)
+        for q,h in zip(K,hh): hb[q]=max(hb.get(q,-9),h)
         # short street overpasses touch down at their ends
         LL=sum(math.hypot(*(X[j+1]-X[j])) for j in range(len(X)-1))
     for j in range(len(K)-1): 
         d=math.hypot(*(P[j+1]-P[j]))/10; adj[K[j]].append((K[j+1],d,k)); adj[K[j+1]].append((K[j],d,k))
 SL={0:.05,1:.06,2:.075,3:.08,4:.09,5:.1,6:.1,7:.1,8:.1,9:.16,10:.12,11:.2,12:.03}
+KP=np.unique(np.concatenate([np.asarray(e[0]) for e in edges]),axis=0); GH=dict(zip(key(KP).tolist(),ground(KP[:,0]/10.,KP[:,1]/10.).tolist()))
 pq_=[(-h,q) for q,h in hb.items()]; heapq.heapify(pq_); Z=dict(hb)
 while pq_:
     h,q=heapq.heappop(pq_); h=-h
-    if h<Z.get(q,0)-1e-6: continue
+    if h<Z.get(q,-9)-1e-6: continue
     for w,d,k in adj[q]:
         x=h-SL[k]*d
-        if x>.25 and x>Z.get(w,0)+1e-3: Z[w]=x; heapq.heappush(pq_,(-x,w))
+        if x>GH[w]+.25 and x>Z.get(w,-9)+1e-3: Z[w]=x; heapq.heappush(pq_,(-x,w))
 print('elev',len(Z),round(time.time()-t0),flush=True)
 # edges touching ramps need densifying as well: linear between vertices is right for a constant grade
 # street widths: distance from the centreline to the nearest real building face
@@ -146,15 +151,15 @@ for ei,(P,k,br,l,n,ow,ln,sc) in enumerate(edges):
         K=key(P).tolist()
         for q in(K[0],K[-1]): nodeW[q]=max(nodeW[q],hw)
 for ei,(P,k,br,l,n,ow,ln,sc) in enumerate(edges):
-    hw,sw=info[ei]; K=key(P).tolist(); z=[Z.get(q,0) for q in K]; 
+    hw,sw=info[ei]; K=key(P).tolist(); g0=[GH[q] for q in K]; za_=[max(Z.get(q,-9),h) for q,h in zip(K,g0)]; z=[a-b for a,b in zip(za_,g0)]; 
     if max(z)<.3: z=None
     elif not br: 
         P2=dens(P,18); 
         if len(P2)>len(P):
             cu=np.r_[0,np.cumsum(np.hypot(*np.diff(P.astype(float),axis=0).T))]; c2=np.r_[0,np.cumsum(np.hypot(*np.diff(P2.astype(float),axis=0).T))]
-            s=SL[k]; za,zb=z[0],z[-1]; zi=np.interp(c2*(cu[-1]/max(c2[-1],1)),cu,z); T_=c2/10; Lm=T_[-1]
-            if len(P)==2: zi=np.maximum(np.maximum(za-s*T_,zb-s*(Lm-T_)),0)
-            z=zi.tolist(); P=P2
+            s=SL[k]; za,zb=za_[0],za_[-1]; g2=ground(P2[:,0]/10.,P2[:,1]/10.); zi=np.interp(c2*(cu[-1]/max(c2[-1],1)),cu,za_); T_=c2/10; Lm=T_[-1]
+            if len(P)==2: zi=np.maximum(za-s*T_,zb-s*(Lm-T_))
+            z=np.maximum(zi-g2,0).tolist(); P=P2
     ta=nodeW[K[0]]+3.2 if k<=6 and inc.get(K[0],0)>=3 else 0; tb=nodeW[K[-1]]+3.2 if k<=6 and inc.get(K[-1],0)>=3 else 0
     if ln: ta=min(ta,6); tb=min(tb,6)
     fl=ow|(br<<2)|(ln<<3)|((ta>0)<<4)|((tb>0)<<5)

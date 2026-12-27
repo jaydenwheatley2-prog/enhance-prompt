@@ -79,7 +79,10 @@ def col(v):
     if v is None or not str(v).startswith('#') or len(v)!=7: return None
     r_,g_,b_=[int(v[i:i+2],16) for i in(1,3,5)]; return (r_>>3)<<11|(g_>>2)<<5|b_>>3
 out={}; sky={}; cnt=0
-def rec(gm,h,mh,sty,shp,rh,rd,fc,sh,part,seed):
+def plot(G):
+    # floor level for a whole building, so all its parts share one: the higher part of the plot, as on the page
+    q=np.concatenate([np.asarray(P.exterior.coords)[:,:2] for P in (G.geoms if G.geom_type=='MultiPolygon' else [G])]); h=ground(q[:,0],q[:,1]); return float(h.min()+(h.max()-h.min())*.6)
+def rec(gm,h,mh,sty,shp,rh,rd,fc,sh,part,seed,gr=None):
     global cnt
     for P in (gm.geoms if gm.geom_type=='MultiPolygon' else [gm]):
         if P.geom_type!='Polygon' or P.is_empty: continue
@@ -93,11 +96,12 @@ def rec(gm,h,mh,sty,shp,rh,rd,fc,sh,part,seed):
             if ((e[:,0]*np.roll(e[:,1],-1)-np.roll(e[:,0],-1)*e[:,1]).sum())>0: rings[k]=e[::-1]
         c=rings[0].mean(0); tx,ty=int((c[0]-X0)//TS),int((c[1]-Y0)//TS)
         if not(0<=tx<NT and 0<=ty<NT): continue
-        o=bytearray(); fl=(mh>0)|(shp>0)<<1|(fc is not None)<<2|(len(rings)>1)<<3|part<<4|bool(sh)<<5
+        o=bytearray(); fl=(mh>0)|(shp>0)<<1|(fc is not None)<<2|(len(rings)>1)<<3|part<<4|bool(sh)<<5|(gr is not None)<<6
         o.append(int(fl)); o.append(int(sty)|(seed&15)<<4); vi(o,max(1,int(round(h*2))))
         if mh>0: vi(o,int(round(mh*2)))
         if shp>0: o.append(shp); vi(o,int(round(rh*2))); o.append(int(rd/360*256)&255)
         if fc is not None: o+=fc.to_bytes(2,'little')
+        if gr is not None: o+=int(round(max(gr,0)*16)).to_bytes(2,'little')
         if len(rings)>1: vi(o,len(rings))
         px=py=0
         for e in rings:
@@ -111,10 +115,11 @@ def rec(gm,h,mh,sty,shp,rh,rd,fc,sh,part,seed):
 RH=f(a['roof_height']);RD=np.nan_to_num(f(a['roof_direction']));MH=np.nan_to_num(f(a['min_height']))
 rsh=np.array([R.get(x,0) for x in a['roof_shape']]); fc=[col(x) for x in a['facade_color']]
 sd=rng.integers(0,16,N)
+kids=set(par[par>=0].tolist())
 for i in keep.tolist():
     if rsh[i]==0 and st[i]==4 and shapely.get_num_coordinates(g[i])==5: sp,rh=4,min(3.2,H[i]*.35)
     else: sp=int(rsh[i]); rh=RH[i] if RH[i]==RH[i] else min(H[i]*.3,6)
-    rec(g[i],H[i],min(MH[i],H[i]-.5),st[i],sp,min(rh,H[i]-MH[i]),RD[i],fc[i],shop[i],0,int(sd[i]))
+    rec(g[i],H[i],min(MH[i],H[i]-.5),st[i],sp,min(rh,H[i]-MH[i]),RD[i],fc[i],shop[i],0,int(sd[i]),plot(g[i]) if i in kids else None)
 print('bld',cnt,round(time.time()-t0),flush=True)
 RH=f(b['roof_height']);RD=np.nan_to_num(f(b['roof_direction']));MH=np.nan_to_num(f(b['min_height'])); ug=isn(b['is_underground'])
 # a raised part with nothing below it and nothing beside it to hang from is a gap in the map data: run it down to whatever is there
@@ -127,7 +132,7 @@ MH[up[fl_]]=und[fl_]; print('raised parts',len(up),'hanging from a neighbour',in
 for i in range(M):
     if ug[i] or pa_[i]<1 or PH[i]<=MH[i]: continue
     sp=R.get(b['roof_shape'][i],0); rh=RH[i] if RH[i]==RH[i] else min((PH[i]-MH[i])*.4,8)
-    rec(shapely.simplify(p[i],.15),PH[i],MH[i],int(pst[i]),sp,min(rh,PH[i]-MH[i]),RD[i],col(b['facade_color'][i]),ok[i] and shop[par[i]] and MH[i]<1,1,int(par[i])&15)
+    rec(shapely.simplify(p[i],.15),PH[i],MH[i],int(pst[i]),sp,min(rh,PH[i]-MH[i]),RD[i],col(b['facade_color'][i]),ok[i] and shop[par[i]] and MH[i]<1,1,int(par[i])&15,plot(g[par[i]]) if ok[i] else plot(p[i]))
 def fin(D):
     r={}
     for k,(c,o) in D.items(): h=bytearray(); vi(h,c); r[k]=bytes(h+o)

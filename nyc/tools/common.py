@@ -13,3 +13,11 @@ def vi(b,v):
     while v>127: b.append(v&127|128); v>>=7
     b.append(v)
 def zz(b,v): vi(b,(v<<1)^(v>>63))
+_H=None
+def ground(x,y):
+    # height of the 25 m terrain surface, split into the same triangles the renderer draws
+    global _H
+    if _H is None: _H=np.load('out/height.npy')
+    fx=np.clip((np.asarray(x,float)-X0)/25,0,_H.shape[1]-1.001); fy=np.clip((np.asarray(y,float)-Y0)/25,0,_H.shape[0]-1.001)
+    i=fx.astype(int); j=fy.astype(int); u=fx-i; v=fy-j; a,b,c,d=_H[j,i],_H[j,i+1],_H[j+1,i],_H[j+1,i+1]
+    return np.where(u>=v,a+(b-a)*u+(d-b)*v,a+(c-a)*v+(d-c)*u)
