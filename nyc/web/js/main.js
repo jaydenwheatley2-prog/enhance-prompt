@@ -125,13 +125,13 @@ function unmount(T) { for (const m of T.m || []) { m.parent.remove(m); m.geometr
 function stream() {
   const R = Math.min(Q.view, Q.view * (.75 + Math.min(1, eye.y / 500))), cx = (eye.x - X0) / TS, cy = (-eye.z - Y0) / TS, n = Math.ceil(R / TS) + 1, want = [];
   for (let y = Math.floor(cy) - n; y <= cy + n; y++) for (let x = Math.floor(cx) - n; x <= cx + n; x++) { if (x < 0 || y < 0 || x >= NT || y >= NT) continue; const d = Math.hypot(Math.max(x - cx, 0, cx - x - 1), Math.max(y - cy, 0, cy - y - 1)) * TS; if (d < R) { const id = (y / PT | 0) * NP + (x / PT | 0); if (city.has.has(id)) want.push([d + (-Math.cos(eye.yaw) * (x + .5 - cx) - Math.sin(eye.yaw) * (y + .5 - cy)) * 90, d, y * NT + x, id, x, y]); } }
-  want.sort((a, b) => a[0] - b[0]); const keep = new Set(); let pend = 0;
+  want.sort((a, b) => a[0] - b[0]); const keep = new Set(); let pend = 0, close = 0, closeAll = 0;
   for (const [, d, t, id, x, y] of want) {
-    keep.add(id); let T = tiles.get(t); if (T) { T.d = d; if (T.state < 2) pend++; if (T.state) continue; } else pend++;
+    keep.add(id); let T = tiles.get(t); if (d < 900) { closeAll++; if (!T || T.state < 2) close++; } if (T) { T.d = d; if (T.state < 2) pend++; if (T.state) continue; } else pend++;
     let p = packs.get(id); if (!p) packs.set(id, p = { ok: false, w: ((id % NP >> 1) + ((id / NP | 0) >> 1)) % NW, retry: 0 }), ask(p, id); else if (!p.ok && p.retry && performance.now() > p.retry) { p.retry = 0; ask(p, id); }
     if (p.ok && inflight < NW * 2) { inflight++; tiles.set(t, { t, tx: x, ty: y, d, state: 1, m: [] }); workers[p.w].postMessage({ type: 'tile', t }); }
   }
-  loaded.pend = pend; for (const T of [...tiles.values()]) { const d = Math.hypot(Math.max(T.tx - cx, 0, cx - T.tx - 1), Math.max(T.ty - cy, 0, cy - T.ty - 1)) * TS; T.d = d; if (d > R * 1.2 + 250 && T.state >= 2) unmount(T); }
+  loaded.pend = pend; loaded.close = close; loaded.closeAll = closeAll; for (const T of [...tiles.values()]) { const d = Math.hypot(Math.max(T.tx - cx, 0, cx - T.tx - 1), Math.max(T.ty - cy, 0, cy - T.ty - 1)) * TS; T.d = d; if (d > R * 1.2 + 250 && T.state >= 2) unmount(T); }
   for (const [id, p] of packs) if (p.ok && !keep.has(id)) { const x = (id % NP + .5) * PT, y = ((id / NP | 0) + .5) * PT; if (Math.hypot(x - cx, y - cy) * TS > R + 5500) { workers[p.w].postMessage({ type: 'drop', id }); packs.delete(id); } }
 }
 const ask = (p, id) => { const [f, off, len] = city.files[id]; workers[p.w].postMessage({ type: 'pack', id, url: abs(`data/${f}.bin`), off, len }); };
@@ -231,10 +231,13 @@ export function render(time) {
 
 // ---------- quality, main loop ----------
 export function setTier(t) { opt.tier = t; Q = TIERS[t]; scale = 1; resize(); dirty = true; }
-let last = 0, acc = 0, slow = 0, fast = 0, ema = 16, run = 0; const manual = new URLSearchParams(location.search).has('still');
+const LOWER = { ultra: 'high', high: 'medium', medium: 'low' };
+let warm = false, last = 0, acc = 0, slow = 0, fast = 0, ema = 16, run = 0; const manual = new URLSearchParams(location.search).has('still');
 function frame(now) {
   if (!manual) requestAnimationFrame(frame); const dt = Math.min(.08, (now - last) / 1000 || .016), real = now - last; last = now; run += dt; step(dt); acc += dt;
-  ema += (Math.min(real, 200) - ema) * .05; if (loaded.ready && document.visibilityState === 'visible') { if (ema > 34) slow += dt; else slow = Math.max(0, slow - dt); if (ema < 17.5) fast += dt; else fast = 0; if (slow > 2.5 && scale > .5) { scale = Math.max(.5, scale - .15); slow = 0; resize(); } else if (fast > 12 && scale < 1) { scale = Math.min(1, scale + .1); fast = 0; resize(); } }
+  ema += (Math.min(real, 200) - ema) * .05; if (loaded.ready && document.visibilityState === 'visible') { if (ema > 34) slow += Math.min(1, real / 1000); else slow = Math.max(0, slow - dt); if (ema < 17.5) fast += dt; else fast = 0; if (slow > 4 && scale <= .5 && LOWER[opt.tier]) { slow = 0; ema = 16; setTier(LOWER[opt.tier]); ui.sync(); } else if (slow > 2.5 && scale > .5) { scale = Math.max(.5, scale - .15); slow = 0; resize(); } else if (fast > 12 && scale < 1) { scale = Math.min(1, scale + .1); fast = 0; resize(); } }
+  // behind the loading screen, draw once to build the shaders and leave the rest of the time to loading
+  if (!loaded.ready) { if (warm || !loaded.sky) return; warm = true; }
   render(run);
 }
 export function step(dt) { move(dt); acc += 0; tickStream += dt; if (tickStream > .12) { tickStream = 0; stream(); visibility(); rebuild(); } traffic(dt, run); ui.tick(dt); }
@@ -246,7 +249,7 @@ async function boot() {
   if (!gl) return fail('This page needs WebGL 2, which this browser has turned off.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return fail('This device cannot draw HDR images, which this map needs.');
   resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
-  const [c, a, n, f, l] = await Promise.all([fetch(abs('data/city.json')).then(r => r.json()), arr('tex/albedo.jpg'), arr('tex/normal.jpg'), img('tex/city.webp', touch ? 2048 : 0), fetch(abs('data/lights.bin')).then(r => r.arrayBuffer())]);
+  const [c, a, n, f, l] = await Promise.all([fetch(abs('data/city.json')).then(r => r.json()), arr('tex/albedo.jpg'), arr('tex/normal.jpg'), img('tex/city.webp', touch ? 2048 : 0), fetch(abs('data/lights.bin')).then(r => { if (!r.ok) throw Error('this link does not give access to the map files (' + r.status + ')'); return r.arrayBuffer(); })]);
   city = c; c.has = new Set(c.packs); U.tAlb.value = a; U.tNrm.value = n; { const t = new THREE.Texture(f); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; mat.ground.uniforms.tFar.value = t; } cityLights(l); workers[0].postMessage({ type: 'sky', url: abs('data/sky.bin') });
   ui = initUI({ city, eye, opt, input, loaded, goTo, setMode, setTier, GRADES, canvas, edges: () => net.e, touch }); const hot = window.claude?.hot; const start = d => { if (d?.eye) { Object.assign(eye, d.eye); Object.assign(opt, d.opt); ui.sync(); } }; hot?.snapshot?.(() => ({ eye: { x: eye.x, y: eye.y, z: eye.z, yaw: eye.yaw, pitch: eye.pitch }, opt })); if (hot?.ready) hot.ready(start); else start(hot?.data);
   window.NYC = { eye, opt, loaded, goTo, setMode, setTier, render, step, renderer, tiles, input, cars, near: () => near, get inflight() { return inflight; } }; if (manual) { stream(); } else requestAnimationFrame(t => { last = t; frame(t); });

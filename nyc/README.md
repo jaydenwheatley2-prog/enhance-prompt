@@ -45,7 +45,7 @@ for s in fetch bld poly roads props tex pack; do python3 tools/$s.py; done
 
 ## Checks
 
-With the server running: `node tools/wtest.js` (map packs and tile builder), `node tools/ui.js desk`, `node tools/ui.js phone` and `node tools/walk.js` (collision). The last three need Playwright.
+With the server running: `node tools/wtest.js` (map packs and tile builder), `node tools/ui.js desk`, `node tools/ui.js phone`, `node tools/walk.js` (collision) and `node tools/boot.js` (loading time). All but the first need Playwright.
 
 ## Credits
 
