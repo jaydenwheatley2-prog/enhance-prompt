@@ -23,7 +23,7 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
   mix = (a, b, t) => a + (b - a) * t,
   clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   ease = (a, b, x) => {
-    const t = clamp((x - a) / (b - a));
+    const t = clamp((x - a) / (b - a)); // also runs downhill when a > b
     return t * t * (3 - 2 * t);
   },
   bump = (d, s) => Math.exp(-(d * d) / (2 * s * s)),
@@ -59,15 +59,16 @@ function curve(rows) {
 }
 
 // ---- copper. Folds hold dark brown-green in their valleys and pale verdigris on their ridges
-const DARK = [44, 76, 68],
-  MID = [106, 157, 138],
-  PALE = [150, 196, 176];
+const DARK = [62, 92, 84],
+  MID = [140, 180, 163],
+  PALE = [184, 214, 200];
 function patina(c, k) {
   const t = clamp(c, -0.5, 0.6),
     a = t > 0 ? t / 0.6 : -t / 0.5,
     e = t > 0 ? DARK : PALE;
   return [0, 1, 2].map((i) => clamp(mix(MID[i], e[i], a) * k, 0, 255));
 }
+const tone = (k) => MID.map((v) => clamp(v * k, 0, 255));
 // a smooth skin over a grid of points g[row][column]: rows run up, columns run to the right seen from outside.
 // o.shade(r, k) darkens, o.hide(r, k) drops covered parts, o.rgb replaces the copper colour, o.wrap joins the last column to the first
 function skin(L, g, o = {}) {
@@ -78,27 +79,48 @@ function skin(L, g, o = {}) {
     K1 = w ? K + 1 : K,
     at = (r, k) => g[clamp(r, 0, R - 1)][w ? (k + K) % K : clamp(k, 0, K - 1)];
   B.grow(R * K1, (R - 1) * (K1 - 1) * 6);
-  const s = B.nv;
-  B.len = 1;
-  for (let r = 0; r < R; r++) {
-    let arc = 0;
-    for (let k = 0; k < K1; k++) {
+  const s = B.nv,
+    ns = [],
+    cs = [],
+    sh = [];
+  for (let r = 0; r < R; r++)
+    for (let k = 0; k < K; k++) {
       const p = at(r, k),
         n = unit(cross(sub(at(r, k + 1), at(r, k - 1)), sub(at(r + 1, k), at(r - 1, k))));
       let c = 0;
       for (const [q, wt] of [[2, 0.75], [4, 0.45]]) {
         const a = at(r, k + q),
-          b = at(r, k - q),
-          e = at(r + q, k),
-          f = at(r - q, k);
+          b = at(r, k - q);
         c += (wt * (dot(a, n) + dot(b, n) - 2 * dot(p, n))) / (Math.hypot(...sub(a, b)) + 0.05);
-        if (o.both !== false) c += (wt * (dot(e, n) + dot(f, n) - 2 * dot(p, n))) / (Math.hypot(...sub(e, f)) + 0.05);
+        if (o.both !== false) {
+          const e = at(r + q, k),
+            f = at(r - q, k);
+          c += (wt * (dot(e, n) + dot(f, n) - 2 * dot(p, n))) / (Math.hypot(...sub(e, f)) + 0.05);
+        }
       }
-      const sh = (o.shade ? o.shade(r, k % K) : 1) * (0.97 + 0.06 * Math.sin(p[0] * 2.1 + p[1] * 3.3 + p[2] * 0.23));
-      B.rgb = o.rgb ? o.rgb.map((v) => clamp(v * sh * (1 - 0.6 * c), 0, 255)) : patina(c * (o.gain || 1), sh);
+      ns.push(n);
+      cs.push(c);
+      sh.push((o.shade ? o.shade(r, k) : 1) * (0.98 + 0.03 * Math.sin(p[0] * 1.3 + p[1] * 1.7 + p[2] * 0.2)));
+    }
+  // the renderer takes a triangle's colour from its last corner: that corner carries the mean of the whole square
+  const mean = (A, r, k) => {
+    const r0 = Math.max(0, r - 1) * K,
+      r1 = r * K,
+      k0 = w ? (k + K - 1) % K : Math.max(0, k - 1),
+      k1 = k % K;
+    return (A[r0 + k0] + A[r0 + k1] + A[r1 + k0] + A[r1 + k1]) / 4;
+  };
+  B.len = 1;
+  for (let r = 0; r < R; r++) {
+    let arc = 0;
+    for (let k = 0; k < K1; k++) {
+      const p = at(r, k),
+        c = mean(cs, r, k),
+        q = mean(sh, r, k);
+      B.rgb = o.rgb ? o.rgb.map((v) => clamp(v * q * (1 - 0.6 * c), 0, 255)) : patina(c * (o.gain || 1), q);
       if (k) arc += Math.hypot(...sub(p, at(r, k - 1)));
-      const P = L.p([p[0], p[1], p[2]]),
-        N = L.p([n[0], n[1], n[2]]);
+      const P = L.p(p),
+        N = L.p(ns[r * K + (k % K)]);
       B.v(P[0], P[1], P[2], arc, N[0], N[1], N[2]);
     }
   }
@@ -107,7 +129,7 @@ function skin(L, g, o = {}) {
       if (o.hide && o.hide(r, k) && o.hide(r + 1, k) && o.hide(r, (k + 1) % K) && o.hide(r + 1, (k + 1) % K)) continue;
       const i = s + r * K1 + k;
       B.tri(i, i + 1, i + K1 + 1);
-      B.tri(i, i + K1 + 1, i + K1);
+      B.tri(i + K1, i, i + K1 + 1);
     }
 }
 // a limb or a roll of cloth: pts [[u, v, y, radius, radius across], ...]. o.disp(angle, t) pushes the surface out
@@ -137,12 +159,18 @@ function tube(L, pts, n, o = {}) {
     const c = mid(R),
       T = unit(sub(c, mid(R - 1))),
       q = pts[pts.length - 1][3];
-    g.push(g[R].map((p) => add(add(c, sub(p, c), 0.72), T, q * 0.5)), g[R].map(() => add(c, T, q * 0.72)));
+    g.push(g[R].map((p) => add([0, 1, 2].map((i) => mix(c[i], p[i], 0.72)), T, q * 0.45)), g[R].map(() => add(c, T, q * 0.72)));
+  }
+  if (o.heel) {
+    const c = mid(0),
+      T = unit(sub(c, mid(1))),
+      q = pts[0][3];
+    g.unshift(g[0].map(() => add(c, T, q * 0.7)), g[0].map((p) => add([0, 1, 2].map((i) => mix(c[i], p[i], 0.75)), T, q * 0.5)));
   }
   if (o.lip) {
     const c = mid(R),
       T = unit(sub(c, mid(R - 1)));
-    g.push(g[R].map((p) => add(add(c, sub(p, c), 0.9), T, 0.12)), g[R].map((p) => add(add(c, sub(p, c), 0.7), T, -0.5)));
+    g.push(g[R].map((p) => add([0, 1, 2].map((i) => mix(c[i], p[i], 0.9)), T, 0.12)), g[R].map((p) => add([0, 1, 2].map((i) => mix(c[i], p[i], 0.7)), T, -0.6)));
   }
   skin(L, g, { wrap: true, ...o });
 }
@@ -154,9 +182,9 @@ const RIDGE = (p) => Math.pow(Math.sin(Math.PI * clamp(p, 0, 1)), 0.75),
 const up = (p) => [p[0], p[1], p[2] + FOOT];
 // robe outline by height: forward, back, left, right extents and the sideways shift of her weight on to the left leg
 const ROBE = curve([
-  [0, 4.35, 4.9, 4.6, 4.85, 0.0],
-  [1.5, 4.15, 4.65, 4.4, 4.7, 0.0],
-  [5, 3.9, 4.25, 4.2, 4.45, 0.05],
+  [0, 4.7, 5.3, 5.0, 5.2, 0.0],
+  [1.5, 4.45, 5.0, 4.75, 4.95, 0.0],
+  [5, 4.1, 4.5, 4.4, 4.6, 0.05],
   [9, 3.85, 3.95, 4.2, 4.3, 0.12],
   [13, 3.75, 3.8, 4.35, 4.2, 0.25],
   [16.5, 3.5, 3.65, 4.45, 4.1, 0.3],
@@ -202,7 +230,7 @@ const CLOAK = curve([
 const hemAt = (a) => 2.3 * bump(turn(a - 205 * DEG), 0.36) + 0.55 * bump(turn(a - 27 * DEG), 0.2);
 
 function figure(L) {
-  L.mat('copper', MID, { flood: 0.25, tint: 'cool' });
+  L.mat('copper', MID);
   stola(L);
   cloak(L);
   leftArm(L);
@@ -228,9 +256,9 @@ function stola(L) {
     tot += wd[i];
   }
   const ys = [];
-  for (let i = 0; i <= 30; i++) ys.push((i / 30) * 19.5);
-  for (let i = 1; i <= 22; i++) ys.push(19.5 + (i / 22) * 8.4);
-  const depth = curve([[0, 0.72], [4, 0.6], [9, 0.5], [15, 0.4], [20, 0.34], [24, 0.3], [26.5, 0.22], [28, 0.08]]);
+  for (let i = 0; i <= 22; i++) ys.push((i / 22) * 19.5);
+  for (let i = 1; i <= 21; i++) ys.push(19.5 + (i / 21) * 8.4);
+  const depth = curve([[0, 0.72], [4, 0.6], [9, 0.5], [15, 0.4], [20, 0.32], [23, 0.24], [25.5, 0.16], [27, 0.09], [28, 0.03]]);
   const g = ys.map((y0) =>
     ang.map((a0, k) => {
       const h = hemAt(a0),
@@ -242,10 +270,11 @@ function stola(L) {
         front = bump(turn(a), 0.75) * ease(20.5, 22.5, y) * (1 - ease(26.8, 27.8, y)),
         v = Math.sin(a) * 4;
       let out = -d * (1 - q * RIDGE(fold[k]));
-      out += front * 0.13 * Math.sin((y - 0.16 * v * v) * 4.2); // cloth slung between the shoulders
+      out += 0.14 * bump(y - 27.45, 0.22) + front * 0.2 * Math.sin((y - 0.16 * v * v) * 4.2); // cloth slung between the shoulders
       return onRobe(a, y, out);
     }),
   );
+  g.push(g[g.length - 1].map((p) => [p[0] * 0.7, p[1] * 0.7, p[2] - 0.25])); // tuck the collar in against the neck
   const edge = g.map((row) =>
     row.map((p) => {
       let a = Math.atan2(p[1], p[0]) / DEG;
@@ -266,7 +295,7 @@ function stola(L) {
 }
 function cloak(L) {
   const N = 10,
-    C = 74,
+    C = 68,
     g = [],
     ts = [];
   for (let i = 0; i < N; i++) for (const p of STEPS) ts.push([i, p]);
@@ -284,7 +313,7 @@ function cloak(L) {
         t = st[i] + (wd[i] / sum) * p + 0.012 * Math.sin(s * 19 + i * 2.1),
         y = mix(lo + 0.35 * Math.sin(s * 41) * (1 - t) * (1 - t), hi, clamp(t)),
         a = deg * DEG,
-        q = 0.6 + 0.45 * Math.sin(s * 11 + i * 2.6 + rnd(i) * 6) * (0.5 + rnd(i + 9)) + (i === N - 1 ? 0.35 : 0);
+        q = 0.6 + 0.45 * Math.sin(s * 11 + i * 2.6 + rnd(i) * 6) * (0.5 + rnd(i + 9)) + (i === N - 1 ? 0.35 : 0) - 0.22 * ease(-100, -150, deg);
       row.push(onRobe(a, y, out ?? 0.12 + 0.62 * (1 - 0.5 * kneeAt(a, y)) * q * RIDGE(p) * (y > 25.5 ? 0.6 : 1)));
     }
     g.push(row);
@@ -329,9 +358,11 @@ function leftArm(L) {
     ].map(up4),
     n,
     {
-      rows: 34,
+      rows: 28,
       cap: false,
       lip: true,
+      heel: true,
+      gain: 0.7,
       disp: (a, t, k) => 0.42 * (0.6 + 0.5 * Math.sin(t * 9 + Math.floor((k * F) / n) * 2.2)) * (RIDGE(((k * F) / n) % 1) - 0.8) - 0.1 * Math.cos(t * 40 + a * 2) * ease(0.35, 0.6, t),
     },
   );
@@ -339,22 +370,22 @@ function leftArm(L) {
   const g = [],
     M = 9,
     hem = Array.from({ length: M }, (_, i) => 5.2 + 2.6 * rnd(i + 71));
-  for (let r = 0; r <= 22; r++) {
+  for (let r = 0; r <= 16; r++) {
     const row = [];
     for (let i = 0; i < M; i++)
       for (const p of STEPS) {
         const a = ((i + p) / M) * TAU,
-          t = r / 22,
+          t = r / 16,
           lo = mix(hem[i], hem[(i + 1) % M], p) - 0.8 * RIDGE(p),
           y = mix(lo, 18.4, t),
           w = mix(0.72, 1, t) * (1 + 0.1 * Math.sin(t * 5 + i)),
           q = -0.62 * (1 - RIDGE(p)) * (0.7 + 0.5 * rnd(i + 20));
-        row.push([0.75 + Math.cos(a) * (2.5 * w + q), 4.45 + 0.25 * t + Math.sin(a) * (1.25 * w + q)  , y]);
+        row.push([0.75 + Math.cos(a) * (2.5 * w + q), 4.45 + 0.25 * t + Math.sin(a) * (1.5 * w + q), y]);
       }
     g.push(row);
   }
   g.unshift(g[0].map((p) => [mix(p[0], 0.75, 0.25), mix(p[1], 4.45, 0.4), p[2] + 0.5]));
-  skin(L, g.map((r) => r.map(up)), { wrap: true, both: false, shade: (r) => 0.75 + 0.25 * ease(0, 3, r) - 0.25 * ease(17, 22, r) });
+  skin(L, g.map((r) => r.map(up)), { wrap: true, both: false, shade: (r) => 0.75 + 0.25 * ease(0, 3, r) - 0.25 * ease(13, 16, r) });
   // tablet: a slab with a raised border and the date in Roman numerals
   const face = (w0, w1, l0, l1, n0, n1) => {
     const c = (w, l, d) => up(TAB(w, l, d));
@@ -365,22 +396,22 @@ function leftArm(L) {
     L.quad(c(w0, l1, n1), c(w1, l1, n1), c(w1, l1, n0), c(w0, l1, n0));
     L.quad(c(w0, l0, n0), c(w1, l0, n0), c(w1, l0, n1), c(w0, l0, n1));
   };
-  L.B.rgb = [112, 164, 145];
+  L.B.rgb = tone(1.0);
   face(-2.07, 2.07, -3.6, 3.6, -0.3, 0.22);
-  L.B.rgb = [132, 182, 162];
+  L.B.rgb = tone(1.12);
   for (const s of [-1, 1]) {
     face(s * 1.92 - 0.15, s * 1.92 + 0.15, -3.6, 3.6, 0.2, 0.36);
     face(-1.8, 1.8, s * 3.45 - 0.15, s * 3.45 + 0.15, 0.2, 0.36);
   }
-  L.B.rgb = [70, 108, 96];
-  [['JULY', 1.9], ['IV', 0.75], ['MDCC', -0.4], ['LXXVI', -1.55]].forEach(([s, y]) => {
-    const k = 0.135,
+  L.B.rgb = tone(0.42);
+  [['JULY', 2.25], ['IV', 1.2], ['MDCC', 0.15], ['LXXVI', -0.9]].forEach(([s, y]) => {
+    const k = 0.125,
       wd = (s.length * 5.4 - 1.4) * k;
     [...s].forEach((ch, i) => {
       for (const st of FONT[ch].split('|'))
         for (let j = 0; j + 3 < st.length; j += 2) {
-          const q = (m) => up(TAB(-wd / 2 + (i * 5.4 + +st[m]) * k, y + +st[m + 1] * k, 0.24));
-          L.beam(q(j), q(j + 2), 0.055);
+          const q = (m) => up(TAB(-wd / 2 + (i * 5.4 + +st[m]) * k, y + +st[m + 1] * k, 0.25));
+          L.beam(q(j), q(j + 2), 0.08);
         }
     });
   });
@@ -398,36 +429,37 @@ function rightArm(L) {
   const n = 49,
     F = 7;
   tube(L, [[-0.1, -1.9, 22.2, 1.5], [0, -2.75, 24.3, 2.0], [0.1, -3.55, 26.2, 2.1], [0.25, -4.2, 28.2, 1.85], [0.4, -4.65, 29.9, 1.62], [0.5, -4.9, 31.0, 1.6]].map(up4), n, {
-    rows: 30,
+    rows: 26,
     cap: false,
     lip: true,
+    gain: 0.7,
     disp: (a, t, k) => {
       const i = Math.floor((k * F) / n);
       return 0.5 * (0.65 + 0.5 * Math.sin(t * 7 + i * 1.9)) * (RIDGE(((k * F) / n) % 1) - 0.75) + 0.13 * Math.sin(t * 24 + 2 * Math.sin(a)) * ease(0.2, 0.5, t);
     },
   });
-  tube(L, [[0.3, -4.4, 29.0, 1.12], [0.5, -4.85, 31.0, 1.14], [0.55, -5.1, 32.6, 1.04], [0.62, -5.3, 33.9, 1.1], [0.72, -5.55, 35.6, 0.95], [0.8, -5.78, 37.2, 0.7, 0.8], [0.85, -5.9, 38.3, 0.6, 0.95], [0.95, -5.95, 39.6, 0.5, 0.95]].map(up4), 22, { rows: 30 });
+  tube(L, [[0.3, -4.4, 29.0, 1.08], [0.45, -4.85, 30.9, 1.06], [0.42, -5.12, 32.5, 0.94], [0.5, -5.3, 33.7, 1.0], [0.62, -5.52, 35.2, 0.88], [0.78, -5.75, 36.9, 0.6, 0.68], [0.88, -5.9, 38.0, 0.52, 0.86], [0.95, -5.98, 39.2, 0.48, 1.0], [1.0, -5.98, 39.9, 0.34, 0.8]].map(up4), 22, { rows: 30 });
   const T = [1.62, -5.98];
   // fingers and thumb round the handle
   for (let i = 0; i < 4; i++) {
-    const y = 38.2 + i * 0.5,
-      q = 0.74,
-      p = [195, 250, 300, 350, 400, 445].map((d, j) => [T[0] + Math.cos(d * DEG) * q, T[1] + Math.sin(d * DEG) * q, y + 0.03 * j, 0.3 - j * 0.014]);
+    const y = 38.05 + i * 0.47,
+      q = 0.72,
+      p = [205, 250, 295, 345, 395, 425 + 12 * (i % 3)].map((d, j) => [T[0] + Math.cos(d * DEG) * (q + (j === 1 || j === 3 ? 0.07 : 0)), T[1] + Math.sin(d * DEG) * q, y + 0.07 * j - (j > 3 ? 0.05 * i : 0), 0.29 - j * 0.02]);
     tube(L, p.map(up4), 8, { rows: 12, ref: [0, 0, 1] });
   }
   tube(L, [[0.9, -5.4, 39.0, 0.36], [1.25, -5.15, 39.8, 0.3], [1.75, -5.25, 40.3, 0.26], [2.1, -5.55, 40.45, 0.22]].map(up4), 8, { rows: 8, ref: [0, 0, 1] });
   // torch: handle, corbelled cup and gallery
   const y = (h) => h + FOOT;
-  L.B.rgb = [98, 148, 130];
+  L.B.rgb = tone(0.95);
   L.lathe(...T, [[y(36.2), 0.02], [y(36.35), 0.22], [y(36.6), 0.3], [y(36.85), 0.2], [y(37.05), 0.36], [y(37.3), 0.38], [y(38.2), 0.42], [y(40.1), 0.5], [y(40.3), 0.68], [y(40.5), 0.58], [y(40.8), 0.72], [y(41.15), 1.1], [y(41.35), 1.45], [y(41.45), 1.75], [y(41.6), 1.82], [y(41.62), 1.7]], 20);
-  L.B.rgb = [80, 122, 108];
+  L.B.rgb = tone(0.8);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU,
       q = (r, h) => [T[0] + Math.cos(a) * r, T[1] + Math.sin(a) * r, y(h)];
     L.beam(q(0.72, 40.7), q(1.5, 41.4), 0.07);
   }
   L.flat(L.ring(...T, 1.72, 20), y(41.62), 'same');
-  L.B.rgb = [118, 170, 150];
+  L.B.rgb = tone(1.08);
   L.lathe(...T, [[y(42.45), 1.7], [y(42.45), 1.84], [y(42.62), 1.84], [y(42.62), 1.7], [y(42.45), 1.7]], 24, { smooth: false });
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU,
@@ -438,8 +470,8 @@ function rightArm(L) {
   L.mat('metal', [232, 172, 62], { flood: 1, tint: 'gold' });
   const g = [],
     shape = curve([[0, 0.62], [0.08, 0.8], [0.25, 1.22], [0.42, 1.3], [0.6, 1.08], [0.78, 0.7], [0.92, 0.3], [1, 0.02]]);
-  for (let r = 0; r <= 22; r++) {
-    const t = r / 22,
+  for (let r = 0; r <= 17; r++) {
+    const t = r / 17,
       row = [];
     for (let k = 0; k < 42; k++) {
       const a = (k / 42) * TAU,
@@ -450,9 +482,15 @@ function rightArm(L) {
     g.push(row);
   }
   skin(L, g, { wrap: true, both: false, rgb: [236, 176, 66], shade: () => 1 });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + 0.3,
+      h = 42.2 + 1.3 * rnd(i + 5),
+      q = (b, m, z) => [T[0] + Math.cos(a + b) * m, T[1] + Math.sin(a + b) * m, y(h + z)];
+    tube(L, [[...q(0, 0.72, -0.3), 0.4], [...q(0.4, 1.02, 0.5), 0.34], [...q(0.85, 0.98, 1.3), 0.19], [...q(1.2, 1.06, 2.0), 0.02]], 6, { rows: 6, cap: false, rgb: [236, 170, 58] });
+  }
   L.mat('glow', [255, 176, 66]);
   L.lathe(...T, [[y(41.64), 0.95], [y(41.8), 1.0], [y(41.86), 0.6]], 16);
-  L.mat('copper', MID, { flood: 0.25, tint: 'cool' });
+  L.mat('copper', MID);
   L.bead(...T, y(44));
 }
 function feet(L) {
@@ -460,7 +498,7 @@ function feet(L) {
   const foot = (heel, ball, toe, w) => {
     const d = unit([toe[0] - heel[0], toe[1] - heel[1], 0]),
       s = [-d[1], d[0], 0];
-    tube(L, [[...heel, 0.75, 0.75], [...heel.map((v, i) => mix(v, ball[i], 0.4) + (i === 2 ? 0.55 : 0)), 1.0, 0.85], [...ball, 0.55, w], [...toe, 0.36, w * 0.92]].map(up4), 14, { rows: 14, ref: [0, 0, 1] });
+    tube(L, [[...heel, 0.75, 0.75], [...heel.map((v, i) => mix(v, ball[i], 0.4) + (i === 2 ? 0.55 : 0)), 1.0, 0.85], [...ball, 0.55, w], [...toe, 0.36, w * 0.92]].map(up4), 14, { rows: 12, ref: [0, 0, 1], heel: true });
     for (let i = 0; i < 5; i++) {
       const o = (i - 2) * w * 0.4,
         p = add(toe, s, o),
@@ -468,7 +506,7 @@ function feet(L) {
       tube(L, [[...add(p, d, -0.2), 0.27], [...add(p, d, l * 0.6), 0.26], [...add(add(p, d, l), [0, 0, -0.08]), 0.2]].map(up4), 7, { rows: 4, ref: [0, 0, 1] });
     }
     // sandal sole, bending at the ball
-    L.B.rgb = [84, 128, 114];
+    L.B.rgb = tone(0.8);
     const e = [add(heel, d, -0.75), ball, add(toe, d, 1.0)].map((p, i) => [p[0], p[1], Math.max(0.02, p[2] - (i ? 0.62 : 0.85))]);
     for (let i = 0; i < 2; i++) {
       const c = (p, k, h) => up(add(add(p, s, k * w * 1.05), [0, 0, 1], h)),
@@ -484,8 +522,9 @@ function feet(L) {
   };
   foot([0.5, 1.7, 1.0], [3.6, 2.1, 0.72], [4.55, 2.2, 0.62], 0.95);
   foot([-5.0, -2.1, 2.7], [-2.6, -2.7, 0.9], [-1.7, -2.9, 0.65], 0.95);
+  tube(L, [[-4.5, -2.1, 2.7, 0.85], [-4.0, -2.0, 4.0, 0.72], [-3.2, -1.9, 5.6, 0.9]].map(up4), 12, { rows: 5, cap: false });
   // broken shackle and chain
-  L.B.rgb = [84, 128, 114];
+  L.B.rgb = tone(0.8);
   for (let i = 0; i < 7; i++) {
     const a = [4.9 - i * 0.1, -0.2 - i * 0.62, 0.22 + (i % 2) * 0.12];
     L.beam(up(a), up(add(a, [0.12, -0.5, 0.02])), 0.13);
@@ -513,26 +552,40 @@ const smin = (a, b, k) => {
   };
 function faceField(f, l0, h) {
   const l = Math.abs(l0);
-  let d = ell(f, l, h, [-0.3, 0, 0.8], [2.0, 1.6, 1.95]);
-  d = smin(d, ell(f, l, h, [0.3, 0, -0.55], [1.38, 1.3, 1.75]), 0.5);
-  d = smin(d, ell(f, l, h, [1.12, 0, -1.92], [0.5, 0.55, 0.46]), 0.4); // chin
-  d = smin(d, ell(f, l, h, [0.95, 0.72, -0.45], [0.6, 0.5, 0.62]), 0.35); // cheek
+  let d = ell(f, l, h, [-0.3, 0, 0.8], [2.0, 1.62, 1.95]);
+  d = smin(d, ell(f, l, h, [0.3, 0, -0.5], [1.36, 1.36, 1.7]), 0.5);
+  d = smin(d, ell(f, l, h, [0.62, 0, -1.42], [0.9, 1.08, 0.78]), 0.45); // jaw
+  d = smin(d, ell(f, l, h, [1.18, 0, -1.93], [0.46, 0.56, 0.42]), 0.35); // chin
+  d = smin(d, ell(f, l, h, [0.92, 0.72, -0.5], [0.6, 0.52, 0.6]), 0.4); // cheek
   if (f > 0.6 && h > -2 && h < 1.2) {
-    d = smax(d, -ell(f, l, h, [1.95, 0.6, 0.12], [0.55, 0.48, 0.3]), 0.22); // eye socket
-    d = smin(d, cap(f, l, h, [1.6, 0.18, 0.5], [1.22, 1.08, 0.46], 0.15, 0.1), 0.16); // brow
-    d = smin(d, ell(f, l, h, [1.24, 0.6, 0.12], [0.33, 0.42, 0.25]), 0.05); // eye
-    d = smin(d, cap(f, l, h, [1.38, 0.24, 0.17], [1.48, 0.6, 0.35], 0.07, 0.07), 0.05); // upper lid
-    d = smin(d, cap(f, l, h, [1.48, 0.6, 0.35], [1.2, 1.0, 0.16], 0.07, 0.05), 0.05);
-    d = smin(d, cap(f, l, h, [1.4, 0.3, -0.02], [1.22, 0.95, 0.02], 0.05, 0.04), 0.08); // lower lid
-    d = smin(d, cap(f, l, h, [1.62, 0, 0.62], [2.12, 0, -0.72], 0.17, 0.21), 0.14); // straight nose
-    d = smin(d, ell(f, l, h, [1.82, 0.22, -0.78], [0.24, 0.16, 0.15]), 0.1);
-    d = smax(d, -ell(f, l, h, [1.92, 0.13, -0.97], [0.12, 0.07, 0.08]), 0.05);
-    d = smin(d, ell(f, l, h, [1.5, 0, -1.27], [0.32, 0.6, 0.34]), 0.25); // muzzle
-    d = smin(d, cap(f, l, h, [1.83, 0.08, -1.17], [1.6, 0.44, -1.29], 0.09, 0.04), 0.06); // lips
-    d = smin(d, cap(f, l, h, [1.77, 0, -1.43], [1.6, 0.36, -1.35], 0.12, 0.05), 0.06);
-    d = smax(d, -cap(f, l, h, [1.96, 0, -1.29], [1.68, 0.5, -1.31], 0.055, 0.03), 0.04);
+    d = smax(d, -ell(f, l, h, [1.98, 0.62, 0.12], [0.62, 0.5, 0.35]), 0.2); // eye socket
+    d = smin(d, cap(f, l, h, [1.56, 0.16, 0.5], [1.44, 0.68, 0.6], 0.1, 0.1), 0.24); // brow
+    d = smin(d, cap(f, l, h, [1.44, 0.68, 0.6], [1.08, 1.16, 0.36], 0.1, 0.05), 0.24);
+    d = smin(d, ell(f, l, h, [1.12, 0.62, 0.13], [0.4, 0.47, 0.33]), 0.04); // eye
+    d = smin(d, cap(f, l, h, [1.36, 0.25, 0.1], [1.5, 0.56, 0.4], 0.055, 0.075), 0.04); // upper lid
+    d = smin(d, cap(f, l, h, [1.5, 0.56, 0.4], [1.16, 1.05, 0.14], 0.075, 0.05), 0.04);
+    d = smin(d, cap(f, l, h, [1.37, 0.32, -0.02], [1.38, 0.62, -0.1], 0.04, 0.05), 0.07); // lower lid
+    d = smin(d, cap(f, l, h, [1.38, 0.62, -0.1], [1.18, 0.98, 0.04], 0.05, 0.04), 0.07);
+    d = smin(d, cap(f, l, h, [1.6, 0, 0.64], [2.08, 0, -0.72], 0.17, 0.19), 0.13); // straight nose
+    d = smin(d, ell(f, l, h, [1.8, 0.2, -0.8], [0.24, 0.16, 0.14]), 0.1);
+    d = smin(d, ell(f, l, h, [1.36, 0, -1.25], [0.34, 0.62, 0.42]), 0.3); // muzzle
+    d = smin(d, cap(f, l, h, [1.77, 0.09, -1.18], [1.5, 0.46, -1.33], 0.085, 0.035), 0.06); // lips
+    d = smin(d, cap(f, l, h, [1.73, 0, -1.45], [1.52, 0.36, -1.38], 0.115, 0.05), 0.07);
+    d = smax(d, -cap(f, l, h, [1.9, 0, -1.3], [1.58, 0.48, -1.355], 0.05, 0.025), 0.035);
   }
   return d;
+}
+// paint in the shadows a sculptor counts on: under the lids, nostrils, the line of the mouth
+function faceShade([f, l0, h]) {
+  const l = Math.abs(l0);
+  if (f < 0.7) return 1;
+  const el = (a, b, x, y) => ((l - a) / x) ** 2 + ((h - b) / y) ** 2;
+  let k = 1;
+  if (el(0.62, 0.12, 0.36, 0.17) < 1) k = el(0.6, 0.15, 0.14, 0.15) < 1 ? 0.9 : 1.08;
+  k *= 1 - 0.16 * Math.exp(-el(0.36, 0.42, 0.22, 0.1)); // hollow below the brow
+  k *= 1 - 0.5 * Math.exp(-el(0.16, -0.97, 0.13, 0.07));
+  k *= 1 - 0.45 * Math.exp(-(((h + 1.3 + 0.12 * l) / 0.05) ** 2)) * (l < 0.5 ? 1 : 0);
+  return k * (1 - 0.22 * Math.exp(-el(0, -1.66, 0.4, 0.09)));
 }
 function hairField(f, l0, h) {
   const l = Math.abs(l0);
@@ -556,28 +609,31 @@ function head(L) {
   tube(L, [[-0.35, 0.05, 25.8, 1.5], [-0.2, 0.06, 27.2, 1.26], [0.0, 0.08, 28.5, 1.2], [0.1, 0.08, 30, 1.25]].map(up4), 24, {
     rows: 10,
     cap: false,
-    shade: (r) => mix(1, 0.55, ease(5, 9, r)),
+    shade: (r) => mix(1, 0.72, ease(3, 10, r)),
   });
   // face
   const O = [0.1, 0, -0.35],
     g = [],
-    RF = 66,
-    KF = 64;
-  for (let r = 0; r <= RF; r++) {
-    const m = mix(-80, 72, r / RF) * DEG,
+    KF = 64,
+    lat = [];
+  // rows crowd together at the mouth and the eyes
+  for (const [a, b, n] of [[-80, -42, 9], [-42, -20, 15], [-20, 3, 9], [3, 31, 18], [31, 54, 7]]) for (let i = 0; i < n; i++) lat.push(mix(a, b, i / n));
+  lat.push(54);
+  for (const deg of lat) {
+    const m = deg * DEG,
       row = [];
     for (let k = 0; k <= KF; k++) {
       const q = (k / KF) * 2 - 1,
-        a = (q * 62 + q * q * q * 46) * DEG,
+        a = (q * 50 + q * q * q * 58) * DEG,
         d = [Math.cos(m) * Math.cos(a), Math.cos(m) * Math.sin(a), Math.sin(m)],
         t = cast(faceField, O, d, 3.2);
       row.push(add(O, d, t));
     }
     g.push(row);
   }
-  skin(L, g.map((r) => r.map(inHead)), { gain: 1.15, shade: (r) => mix(0.7, 1, ease(0, 14, r)) });
+  skin(L, g.map((r) => r.map(inHead)), { gain: 0.6, shade: (r, k) => mix(0.7, 1, ease(0, 10, r)) * faceShade(g[r][k]) });
   // hair: parted in the middle, swept back in waves that follow the oval of the face
-  const line = curve([[-90, 150], [-65, 128], [-35, 98], [-5, 80], [25, 70], [55, 58], [78, 50], [90, 53]]),
+  const line = curve([[-90, 150], [-65, 128], [-35, 98], [-5, 77], [25, 65], [55, 50], [75, 42], [90, 41]]),
     H = [],
     P = [0.2, 0, -0.15],
     FO = 9,
@@ -593,9 +649,10 @@ function head(L) {
         a = mix(a0, 179.5, clamp(t + wave * (1 - t))) * DEG,
         d = [Math.cos(a), Math.sin(a) * Math.cos(az * DEG), Math.sin(a) * Math.sin(az * DEG)],
         q = cast(hairField, P, d, 3.8),
+        back = ease(0.42, 0.7, t),
         f = (t * FO) % 1,
         part = 0.22 * bump(Math.abs(s) > 89.9 && s > 0 ? 0 : 90 - s, 5) * (1 - ease(0.3, 0.6, t));
-      row.push(add(P, d, i === 0 ? q * 0.86 : q + 0.2 * (RIDGE(f) - 0.7) * (1 - ease(0.85, 1, t)) - part));
+      row.push(add(P, d, i === 0 ? Math.min(q, cast(faceField, P, d, 3.4)) - 0.2 : q + 0.24 * (RIDGE(f) - 0.7) * (1 - 0.8 * back) + 0.07 * (1 - back) * Math.sin((k / KH) * TAU * 14 + i * 0.9) * ease(0, 4, i) + 0.1 * back * Math.sin((k / KH) * TAU * 12 + 5 * t) * (1 - ease(0.9, 1, t)) - part));
     }
     H.push(row);
   }
@@ -609,10 +666,10 @@ function head(L) {
   crown(L);
 }
 function crown(L) {
-  const T = 30 * DEG,
+  const T = 31 * DEG,
     d = [Math.cos(T), 0, Math.sin(T)],
     ax = [-Math.sin(T), 0, Math.cos(T)],
-    C = [0.02, 0, 0.92],
+    C = [-0.06, 0, 1.1],
     at = (a, r, z) => inHead(add(add(add(C, d, Math.cos(a) * r), [0, 1, 0], Math.sin(a) * r), ax, z)),
     lim = 104 * DEG,
     tall = (a) => 1 - 0.42 * Math.pow(Math.abs(a) / lim, 2.2),
@@ -621,7 +678,7 @@ function crown(L) {
     n = 44;
   sec.slice(0, -1).forEach((s, i) => {
     const e = sec[i + 1];
-    L.B.rgb = i === 4 ? [66, 104, 92] : i === 6 || i === 1 ? [136, 186, 166] : [112, 163, 144];
+    L.B.rgb = tone(i === 4 ? 0.45 : i === 6 || i === 1 ? 1.15 : 1);
     for (let k = 0; k < n; k++) {
       const a = mix(-lim, lim, k / n),
         b = mix(-lim, lim, (k + 1) / n);
@@ -630,7 +687,7 @@ function crown(L) {
   });
   // 25 windows between small piers
   const pitch = 7.5 * DEG;
-  L.B.rgb = [128, 178, 158];
+  L.B.rgb = tone(1.15);
   for (let i = 0; i <= 25; i++) {
     const a = (i - 12.5) * pitch,
       h = 0.036;
@@ -641,7 +698,7 @@ function crown(L) {
     }
   }
   // seven rays
-  L.B.rgb = [124, 175, 155];
+  L.B.rgb = tone(1.08);
   for (let i = -3; i <= 3; i++) {
     const a = i * 24.5 * DEG,
       o = add([0, 0, 0], at(a, 2.25, 1.02 * tall(a))),
@@ -649,18 +706,17 @@ function crown(L) {
       S = unit(cross(ax, D)),
       U = cross(D, S),
       tip = add(o, D, 3.0 - Math.abs(i) * 0.12),
-      ring = [add(o, S, -0.3), add(o, U, -0.17), add(o, S, 0.3), add(o, U, 0.17)];
+      ring = [add(o, S, -0.23), add(o, U, -0.15), add(o, S, 0.23), add(o, U, 0.15)];
     for (let k = 0; k < 4; k++) L.tri(ring[k], ring[(k + 1) % 4], tip);
   }
-  L.mat('glow', [66, 46, 20]);
+  L.mat('glow', [62, 45, 21]);
   for (let i = 0; i < 25; i++) {
     const a = (i - 12) * pitch,
       h = 0.04,
       t = tall(a);
     L.quad(at(a - h, 2.16, 0.14 * t), at(a + h, 2.16, 0.14 * t), at(a + h, 2.3, 0.8 * t), at(a - h, 2.3, 0.8 * t));
   }
-  L.mat('copper', MID, { flood: 0.25, tint: 'cool' });
-  L.bead(...at(0, 2.5, 0.5));
+  L.mat('copper', MID);
 }
 
 // ---- fort and pedestal
@@ -705,7 +761,7 @@ function fort(L) {
     L.quad([...inn[j], 9.2], [...inn[i], 9.2], [...inn[i], 10.1], [...inn[j], 10.1]);
   });
   // lawns in the points of the star, paving round the pedestal
-  L.mat('concrete', [70, 96, 48]);
+  L.mat('concrete', [104, 124, 74]);
   L.flat(inn, 9.2, 'same');
   L.mat('concrete', [168, 160, 148]);
   L.flat(L.rect(0, 0, 52, 52).map(([u, v]) => [clamp(u, -33.4, 31.5), clamp(v, -33, 31)]), 9.25, 'same');
@@ -742,7 +798,7 @@ function fort(L) {
   step(12.7, 14, 18, 14.7, 9, 3, 12);
 }
 function pedestal(L) {
-  const warm = 0.5,
+  const warm = 0.32,
     stone = (c = GRANITE, f = warm) => L.mat('stone', c, { flood: f });
   stone();
   L.prism(sq(9.9), 18, 18.9, { roof: 'same' });
@@ -798,7 +854,7 @@ function pedestal(L) {
   stone(PALEST);
   L.flat(sq(half(lo)), lo, 'same');
   courses(lo, hi, 7, piers);
-  stone([120, 110, 98], 0.75);
+  stone([120, 110, 98], 0.5);
   L.prism(sq(core), lo, hi, { roof: false });
   stone(PALEST);
   L.prism(sq(half(hi) + 0.2), hi - 0.02, hi + 0.5, { roof: 'same', bottom: true });
@@ -806,14 +862,14 @@ function pedestal(L) {
     const o = half(34) - 0.55,
       box = (a, out, la, lo2, y0, y1, b) => L.box(...q(a, out), ...(i % 2 ? [la, lo2] : [lo2, la]), y0, y1, 0, b);
     // four Doric pillars, the outer two against the piers, on a solid parapet
-    stone(PALEST, 0.6);
+    stone(PALEST, 0.42);
     for (const a of [-3.5, -1.2, 1.2, 3.5]) L.column(...q(a, o), 0.52, lo + 1.35, 36.9, 12);
     box(0, o, W * 2, 1.0, lo, lo + 1.35);
     box(0, o, W * 2, 1.15, 36.9, 37.75, true);
     box(0, o - 0.1, W * 2, 0.9, 37.75, hi, true);
     for (let k = 0; k < 7; k++) box((k - 3) * 1.18, o + 0.49, 0.42, 0.14, 37.8, hi - 0.05);
     // lit doorways inside
-    L.mat('glow', [74, 52, 26]);
+    L.mat('glow', [42, 31, 18]);
     for (const a of [-2.35, 0, 2.35]) L.quad([...q(a - 0.55, core + 0.03), lo + 0.1], [...q(a + 0.55, core + 0.03), lo + 0.1], [...q(a + 0.55, core + 0.03), 34.6], [...q(a - 0.55, core + 0.03), 34.6]);
   });
   courses(hi + 0.5, 41.5, 2, ringWall);
@@ -839,7 +895,7 @@ function pedestal(L) {
     L.mat('metal', [74, 60, 44]);
     L.quad([...q(-0.7, 6.52), 43.5], [...q(0.7, 6.52), 43.5], [...q(0.7, 6.45), 45.5], [...q(-0.7, 6.45), 45.5]);
   });
-  L.mat('copper', [96, 144, 127], { flood: 0.25, tint: 'cool' });
+  L.mat('copper', tone(0.85));
   L.prism(sq(6.0).flatMap(([a, b], i) => (i % 2 ? [[a, b * 0.72], [a * 0.72, b]] : [[a * 0.72, b], [a, b * 0.72]])), 46.5, FOOT, { roof: 'same' });
 }
 
@@ -875,13 +931,13 @@ function farModel(L) {
   L.prism(STAR, -3, 10, { roof: [96, 106, 78] });
   stone([178, 166, 149], 0.35);
   L.prism(sq(20), 10, 14, { roof: 'same' }).prism(sq(12.7), 14, 18, { roof: 'same' });
-  stone(GRANITE, 0.5);
+  stone(GRANITE, 0.32);
   L.prism(sq(9.4), 18, 26.9, { roof: 'same' }).loft(sq(8.25), 26.9, sq(7.4), 42);
-  stone([96, 86, 74], 0.4);
+  stone([96, 86, 74], 0.3);
   sides((q) => L.quad([...q(-3.6, 8.3), 31], [...q(3.6, 8.3), 31], [...q(3.6, 7.85), 37], [...q(-3.6, 7.85), 37]));
-  stone(PALEST, 0.5);
+  stone(PALEST, 0.32);
   L.prism(sq(8.5), 42, 44.6, { roof: 'same', bottom: true }).prism(sq(6.4), 44.6, FOOT, { roof: 'same' });
-  L.mat('copper', MID, { flood: 0.25, tint: 'cool' });
+  L.mat('copper', MID);
   const g = [0, 3, 7, 11, 14.5, 18, 21, 24, 25.8, 26.9, 27.9].map((y) =>
     Array.from({ length: 20 }, (_, k) => {
       const a = (k / 20) * TAU;

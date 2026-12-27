@@ -2,7 +2,7 @@
 // u runs north along Fifth Avenue, v points west to the avenue and the park. The spiral is a real helix: see spiral().
 const WHITE = [224, 219, 208],
   SHADE = [120, 116, 109],
-  LIT = [104, 82, 50],
+  LIT = [76, 66, 49],
   DARK = [52, 50, 47],
   TAU = Math.PI * 2;
 // the great rotunda: centre, foot of the spiral, its top, radius at the top, rise per turn, spread per metre
@@ -51,7 +51,7 @@ landmark({
 });
 
 function white(L) {
-  return L.mat('concrete', WHITE, { flood: 0.34 });
+  return L.mat('steel', WHITE, { flood: 0.34 });
 }
 // Round the corners of a line of points. Gives stations [u, v, nu, nv]: a place and the way out of the building there.
 function trace(P, R, n = 9, closed = false) {
@@ -295,10 +295,10 @@ function base(L) {
   white(L);
   course(L, G, [[-1.2, 0.1], [0.32, 0.1], [0.4, 0], [4.32, 0]]);
   const len = lengthOf(G);
-  for (let w = 13.2; w < len - 1.5; w += 2.45) if (Math.abs(w - 44.8) > 1.3) porthole(L, along(G, w), 1.75, 0.52);
+  for (let w = 13.2; w < len - 1.5; w += 2.45) if (Math.abs(w - len + 6) > 1.7) porthole(L, along(G, w), 1.75, 0.52);
   // staff door on 88th Street
-  const d = along(G, 44.8);
-  pane(L, d, 2, 0, 2.5, [70, 54, 34], 0.06);
+  const d = along(G, len - 6);
+  pane(L, d, 1.9, L.ground(d[0] - 0.6, d[1]) + 0.05, 2.5, [58, 48, 34], 0.13);
 
   // planters below the band, with shrubs
   const bed = trace([[-7.2, 18.35], [-13, 19.3], [-26.5, 19.3], [-26.5, 8.4]], [0, 24, 7.6, 0], 10),
@@ -442,8 +442,8 @@ function monitor(L) {
   for (let i = 0; i < 6; i++) L.beam([...a[i], 18.72], [...b[i], 20.02], 0.09);
   // lift and stair shaft behind, where both rounds meet the annexe
   const S = trace([[2.2, -13.9], [10.6, -13.9], [10.6, -6.6], [2.2, -6.6]], 3.4, 8, true);
-  course(L, S, [[8.4, 0], [28.2, 0], [28.3, -0.1]]);
-  L.flat(shifted(S, -0.1), 28.3, 'same');
+  course(L, S, [[8.4, 0], [23.4, 0], [23.5, -0.1]]);
+  L.flat(shifted(S, -0.1), 23.5, 'same');
 }
 
 // the limestone slab of 1992: a plain wall ruled into squares

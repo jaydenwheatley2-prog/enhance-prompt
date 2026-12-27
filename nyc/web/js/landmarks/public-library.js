@@ -2,6 +2,7 @@
 // u runs north along Fifth Avenue, v runs west into the park. The front steps, the library, the Bryant memorial,
 // the lawn and the fountain all share the axis u = 0. y = 0 is the Fifth Avenue sidewalk at the front steps.
 const MARBLE = [236, 231, 219],
+  WALL = [212, 206, 192], // wall faces, a shade under the columns and mouldings in front of them
   SHADE = [214, 208, 195],
   PAVE = [176, 170, 158],
   LION = [226, 213, 200],
@@ -48,7 +49,7 @@ const dice = (a) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const marble = (L, flood = 0.3, c = MARBLE) => L.mat('stone', c, { flood, tint: 'warm' });
+const marble = (L, flood = 0.3, c = MARBLE) => L.mat('stone', c, { flood: flood * 0.42, tint: 'warm' });
 
 // a straight wall line: s metres along it from the left end (seen from outside), o metres out in front of it
 function line(L, a, b) {
@@ -63,48 +64,78 @@ function line(L, a, b) {
     l,
     rot,
     at,
-    // box with its back o0 and its front o1 metres in front of the wall
-    box: (s, w, o0, o1, y0, y1, bottom) => L.box(...at(s, (o0 + o1) / 2), w, o1 - o0, y0, y1, rot, bottom),
+    // box with its back o0 and its front o1 metres in front of the wall. Ribs sunk into the wall get no back face
+    box(s, w, o0, o1, y0, y1, bottom) {
+      if (o0 <= -0.25 || o0 > 0.05 || o0 === -o1) return L.box(...at(s, (o0 + o1) / 2), w, o1 - o0, y0, y1, rot, bottom);
+      const p = (e, o, y) => [...at(s + (e * w) / 2, o), y];
+      L.quad(p(-1, o1, y0), p(1, o1, y0), p(1, o1, y1), p(-1, o1, y1));
+      L.quad(p(1, o1, y0), p(1, o0, y0), p(1, o0, y1), p(1, o1, y1));
+      L.quad(p(-1, o0, y0), p(-1, o1, y0), p(-1, o1, y1), p(-1, o0, y1));
+      L.quad(p(-1, o1, y1), p(1, o1, y1), p(1, o0, y1), p(-1, o0, y1));
+      if (bottom) L.quad(p(-1, o0, y0), p(1, o0, y0), p(1, o1, y0), p(-1, o1, y0));
+    },
     // outward arc for engaged columns
     arc: [rot + PI, rot + 2 * PI],
   };
 }
 
 // wall with openings, each filled with a pane set back in it. lit: chance that a pane glows
-function pierced(L, F, y0, y1, depth, holes, flood, R, o = {}) {
-  marble(L, flood);
-  const rings = holes.map((h) => L.opening(h.c, h.w, h.y0, h.y1, h.kind || 'flat', h.n || 10));
+function pierced(L, F, y0, y1, depth, holes, flood, R) {
+  marble(L, flood * 0.6, WALL);
+  const rings = holes.map((h) => L.opening(h.c, h.w, h.y0, h.y1, h.kind || 'flat', h.n || 7));
   L.slab(F.a, F.b, depth, [[0, y0], [F.l, y0], [F.l, y1], [0, y1]], rings, { back: false });
   holes.forEach((h, i) => {
     if (h.open) return;
     const d = h.d || Math.min(depth * 0.7, 0.55),
       on = R() < (h.lit ?? 0.35);
-    if (h.solid) marble(L, flood, h.solid);
-    else if (on) L.mat('glow', h.warm || [88, 62, 32]);
+    if (h.solid) marble(L, flood * 0.6, h.solid);
+    else if (on) L.mat('glow', h.warm || [84, 66, 42]);
     else L.mat('metal', DARK);
     L.slab(F.at(0, -d), F.at(F.l, -d), 0, rings[i], [], { back: false });
     if (h.solid || h.bare) return;
     // bronze glazing bars
     L.mat('metal', on ? [40, 34, 28] : [62, 60, 54]);
-    const p = (s, y) => [...F.at(s, 0.05 - d), y],
-      sp = h.kind === 'round' ? h.y1 - h.w / 2 : h.y1;
-    for (const k of h.w > 3 ? [-0.25, 0, 0.25] : [0]) L.beam(p(h.c + k * h.w, h.y0), p(h.c + k * h.w, k && h.kind === 'round' ? sp + h.w * 0.42 : h.y1), h.w > 3 ? 0.07 : 0.045);
+    const sp = h.kind === 'round' ? h.y1 - h.w / 2 : h.y1;
+    for (const k of h.w > 3 ? [-0.25, 0, 0.25] : [0]) strip(L, F, h.c + k * h.w, h.y0, h.c + k * h.w, k && h.kind === 'round' ? sp + h.w * 0.42 : h.y1, h.w > 3 ? 0.15 : 0.1, 0.05 - d);
     const nb = Math.max(1, Math.round((sp - h.y0) / 2));
     for (let k = 1; k <= nb; k++) {
       const y = h.y0 + ((sp - h.y0) * k) / nb;
-      if (y < h.y1 - 0.1) L.beam(p(h.c - h.w / 2, y), p(h.c + h.w / 2, y), h.w > 3 ? 0.07 : 0.045);
+      if (y < h.y1 - 0.1) strip(L, F, h.c - h.w / 2, y, h.c + h.w / 2, y, h.w > 3 ? 0.15 : 0.1, 0.06 - d);
     }
   });
   marble(L, flood);
 }
 
+// three-sided bar, for the many thin things
+function stick(L, a, b, r) {
+  const d = [0, 1, 2].map((k) => b[k] - a[k]),
+    l = Math.hypot(...d) || 1,
+    D = d.map((k) => k / l),
+    s = Math.abs(D[2]) > 0.9 ? [1, 0, 0] : [-D[1], D[0], 0],
+    sl = Math.hypot(...s),
+    S = s.map((k) => k / sl),
+    U = [D[1] * S[2] - D[2] * S[1], D[2] * S[0] - D[0] * S[2], D[0] * S[1] - D[1] * S[0]],
+    p = (q, k) => {
+      const t = (k % 3) * 2.0944 + 0.5236;
+      return [0, 1, 2].map((i) => q[i] + (S[i] * Math.cos(t) + U[i] * Math.sin(t)) * r * 1.2);
+    };
+  for (let k = 0; k < 3; k++) L.quad(p(a, k), p(a, k + 1), p(b, k + 1), p(b, k), l);
+}
+// flat bar on a wall: from (s0, y0) to (s1, y1), w wide, o in front of it
+function strip(L, F, s0, y0, s1, y1, w, o) {
+  const x = y1 - y0 > Math.abs(s1 - s0) ? w / 2 : 0,
+    z = x ? 0 : w / 2;
+  L.quad([...F.at(s0 - x, o), y0 - z], [...F.at(s1 + x, o), (x ? y0 : y1) - z], [...F.at(s1 + x, o), y1 + z], [...F.at(s0 - x, o), (x ? y1 : y0) + z]);
+}
+
 // raised ring round the head of an arch, with a keystone
 function archivolt(L, F, c, spring, r, w, o0, o1, n = 12) {
-  const P = [];
-  for (let i = 0; i <= n; i++) P.push([c + Math.cos((i / n) * PI) * (r + w), spring + Math.sin((i / n) * PI) * (r + w)]);
-  for (let i = n; i >= 0; i--) P.push([c + Math.cos((i / n) * PI) * (r + 0.02), spring + Math.sin((i / n) * PI) * (r + 0.02)]);
-  L.slab(F.at(0, o1), F.at(F.l, o1), o1 - o0, P, [], { back: false });
-  F.box(c, w * 1.1, o0, o1 + 0.14, spring + r - 0.12, spring + r + w * 1.25, true);
+  const p = (i, q, o) => [...F.at(c - Math.cos((i / n) * PI) * q, o), spring + Math.sin((i / n) * PI) * q];
+  for (let i = 0; i < n; i++) {
+    L.quad(p(i, r, o1), p(i + 1, r, o1), p(i + 1, r + w, o1), p(i, r + w, o1));
+    L.quad(p(i, r + w, o1), p(i + 1, r + w, o1), p(i + 1, r + w, o0), p(i, r + w, o0));
+  }
+  F.box(c, w * 1.1, o0, o1 + 0.14, spring + r - 0.12, spring + r + w * 1.25);
 }
 
 // architrave, frieze, dentils and cornice along a wall. ext lengthens it past both ends
@@ -122,13 +153,13 @@ function entablature(L, F, y0, y1, out = 0.95, dent = 0.62, ext = 0, o = 0) {
     const n = Math.floor(l / dent);
     for (let i = 0; i < n; i++) {
       const s = m - l / 2 + ((i + 0.5) * l) / n;
-      L.beam([...F.at(s, o + 0.28), y0 + h * 0.7], [...F.at(s, o + out * 0.62), y0 + h * 0.7], dent * 0.24);
+      stick(L, [...F.at(s, o + 0.26), y0 + h * 0.69], [...F.at(s, o + out * 0.66), y0 + h * 0.69], dent * 0.26);
     }
   }
 }
 
 // stone balustrade between two points, with a pier every few metres. yb may slope from y0 to y1
-function balustrade(L, a, b, y0, h = 1, step = 0.42, y1 = y0) {
+function balustrade(L, a, b, y0, h = 1, step = 0.5, y1 = y0) {
   const F = line(L, a, b),
     n = Math.max(1, Math.round(F.l / 4.2));
   const Y = (s) => y0 + ((y1 - y0) * s) / F.l;
@@ -142,42 +173,41 @@ function balustrade(L, a, b, y0, h = 1, step = 0.42, y1 = y0) {
     L.beam([...F.at(s + 0.2), Y(s) + h - 0.11], [...F.at(s2 - 0.2), Y(s2) + h - 0.11], 0.16);
     for (let j = 0; j < k; j++) {
       const t = s + 0.25 + ((s2 - s - 0.5) * (j + 0.5)) / k;
-      L.beam([...F.at(t), Y(t) + 0.2], [...F.at(t), Y(t) + h - 0.24], 0.085);
+      stick(L, [...F.at(t), Y(t) + 0.2], [...F.at(t), Y(t) + h - 0.24], 0.1);
     }
   }
 }
 
 // free-standing fluted Corinthian column
-function corinthian(L, u, v, r, y0, y1) {
+function corinthian(L, u, v, r, y0, y1, fine = true) {
   const H = r * 2.3,
-    star = (k) => Array.from({ length: 40 }, (_, i) => [u + Math.cos((i / 40) * 2 * PI) * r * k * (i % 2 ? 0.9 : 1), v + Math.sin((i / 40) * 2 * PI) * r * k * (i % 2 ? 0.9 : 1)]);
+    n = fine ? 32 : 20,
+    star = (k) => Array.from({ length: n }, (_, i) => [u + Math.cos((i / n) * 2 * PI) * r * k * (i % 2 ? 0.89 : 1), v + Math.sin((i / n) * 2 * PI) * r * k * (i % 2 ? 0.89 : 1)]);
   L.box(u, v, r * 2.75, r * 2.75, y0, y0 + r * 0.35);
-  L.lathe(u, v, [[y0 + r * 0.35, r * 1.36], [y0 + r * 0.5, r * 1.4], [y0 + r * 0.62, r * 1.3], [y0 + r * 0.72, r * 1.12], [y0 + r * 0.86, r * 1.2], [y0 + r, r * 1.02]], 16);
+  L.lathe(u, v, [[y0 + r * 0.35, r * 1.36], [y0 + r * 0.6, r * 1.36], [y0 + r * 0.74, r * 1.1], [y0 + r, r * 1.04]], fine ? 12 : 8);
   const s0 = y0 + r,
     s1 = y1 - H;
-  L.loft(star(1), s0, star(1), s0 + (s1 - s0) * 0.35);
-  L.loft(star(1), s0 + (s1 - s0) * 0.35, star(0.86), s1);
-  capital(L, u, v, r * 0.86, s1, y1, 0, 2 * PI, 14);
+  if (fine) L.loft(star(1), s0, star(1), s0 + (s1 - s0) * 0.35).loft(star(1), s0 + (s1 - s0) * 0.35, star(0.86), s1);
+  else L.loft(star(1), s0, star(0.87), s1);
+  capital(L, u, v, r * 0.86, s1, y1, 0, 2 * PI, fine ? 12 : 8, fine);
 }
 // two tiers of leaves, corner volutes and a square slab
-function capital(L, u, v, r, y0, y1, a0, a1, n) {
+function capital(L, u, v, r, y0, y1, a0, a1, n, leaves) {
   const h = y1 - y0,
-    arc = { arc: [a0, a1] },
     Y = (t) => y0 + h * t;
-  L.lathe(u, v, [[Y(0), r], [Y(0.03), r * 1.14], [Y(0.07), r * 1.14], [Y(0.08), r * 1.02], [Y(0.3), r * 1.16], [Y(0.36), r * 1.34], [Y(0.38), r * 1.12], [Y(0.6), r * 1.24], [Y(0.67), r * 1.5], [Y(0.69), r * 1.2], [Y(0.87), r * 1.42]], n, arc);
-  const full = a1 - a0 > 4,
-    k = full ? 8 : 5;
-  for (let t = 0; t < 2; t++)
-    for (let i = 0; i < k; i++) {
-      const g = a0 + ((a1 - a0) * (i + (t ? 0.5 : full ? 0 : 0.1))) / (full ? k : k - (t ? 0 : 0.8)),
+  L.lathe(u, v, [[Y(0), r * 1.12], [Y(0.07), r * 1.12], [Y(0.34), r * 1.34], [Y(0.37), r * 1.1], [Y(0.65), r * 1.5], [Y(0.68), r * 1.18], [Y(0.87), r * 1.42]], n, { arc: [a0, a1] });
+  const full = a1 - a0 > 4;
+  if (leaves)
+    for (let i = 0; i < 16; i++) {
+      const g = (i * PI) / 8,
         c = Math.cos(g),
         s = Math.sin(g),
-        y = Y(t ? 0.4 : 0.1);
-      L.beam([u + c * r * 1.08, v + s * r * 1.08, y], [u + c * r * 1.38, v + s * r * 1.38, y + h * 0.27], r * 0.13);
+        y = Y(i % 2 ? 0.38 : 0.1);
+      stick(L, [u + c * r * 1.08, v + s * r * 1.08, y], [u + c * r * 1.42, v + s * r * 1.42, y + h * 0.27], r * 0.14);
     }
   for (const [c, s] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     if (!full && Math.sin((a0 + a1) / 2) * s + Math.cos((a0 + a1) / 2) * c < 0) continue;
-    L.beam([u + c * r * 0.75, v + s * r * 0.75, Y(0.66)], [u + c * r * 1.12, v + s * r * 1.12, Y(0.86)], r * 0.17);
+    stick(L, [u + c * r * 0.75, v + s * r * 0.75, Y(0.66)], [u + c * r * 1.12, v + s * r * 1.12, Y(0.86)], r * 0.18);
   }
   L.box(u, v, r * 2.75, r * 2.75, Y(0.87), y1, 0, true);
 }
@@ -185,7 +215,7 @@ function capital(L, u, v, r, y0, y1, a0, a1, n) {
 function engaged(L, F, s, r, y0, y1) {
   const [u, v] = F.at(s, 0.12),
     H = r * 2.3,
-    n = 8;
+    n = 6;
   F.box(s, r * 2.7, -0.1, r * 1.35 + 0.12, y0, y0 + r * 0.35);
   L.lathe(u, v, [[y0 + r * 0.35, r * 1.36], [y0 + r * 0.6, r * 1.32], [y0 + r * 0.72, r * 1.1], [y0 + r, r], [y0 + (y1 - y0) * 0.35, r], [y1 - H, r * 0.86]], n, { arc: F.arc });
   capital(L, u, v, r * 0.86, y1 - H, y1, ...F.arc, n);
@@ -217,6 +247,7 @@ function skin(L, rings) {
     }
   }
   const g = turn < 0 ? -1 : 1;
+  const shut = rings.map((q) => Math.hypot(q[0][0] - q[n >> 1][0], q[0][1] - q[n >> 1][1], q[0][2] - q[n >> 1][2]) < 1e-6);
   B.grow(n * m, n * (m - 1) * 6);
   for (let i = 0; i < m; i++)
     for (let j = 0; j < n; j++) {
@@ -240,7 +271,8 @@ function skin(L, rings) {
         b = s + i * n + ((j + 1) % n),
         c = a + n,
         d = b + n;
-      g > 0 ? (B.tri(a, b, d), B.tri(a, d, c)) : (B.tri(a, d, b), B.tri(a, c, d));
+      if (!shut[i]) g > 0 ? B.tri(a, b, d) : B.tri(a, d, b);
+      if (!shut[i + 1]) g > 0 ? B.tri(a, d, c) : B.tri(a, c, d);
     }
 }
 // ellipsoid in a sculptor's frame: x ahead, y left, z up. T turns that into [u, v, y]
@@ -287,7 +319,7 @@ function limb(L, T, pts, n = 8) {
           z = Math.sin((j / n) * 2 * PI) * r;
         return T([0, 1, 2].map((k) => p[k] + D[k] * e + S[k] * c + U[k] * z));
       });
-    if (i === 0) R.push(ring(0, -p[3] * 0.6), ring(p[3] * 0.75, -p[3] * 0.35));
+    if (i === 0) R.push(ring(0, -p[3] * 0.4));
     R.push(ring(p[3], 0));
     if (i === pts.length - 1) R.push(ring(p[3] * 0.75, p[3] * 0.35), ring(0, p[3] * 0.6));
   });
@@ -301,8 +333,8 @@ function robed(L, u, v, y, h, to, k = 0) {
     T = ([x, w, z]) => [u + (x * c - w * s) * h, v + (x * s + w * c) * h, y + z * h];
   L.box(u, v, h * 0.36, h * 0.3, y - 0.02, y + h * 0.05, to);
   const row = (z, a, b, x = 0) =>
-    Array.from({ length: 10 }, (_, j) => {
-      const t = (j / 10) * 2 * PI,
+    Array.from({ length: 8 }, (_, j) => {
+      const t = (j / 8) * 2 * PI,
         f = 1 + (z < 0.5 ? 0.1 * (j % 2 ? 1 : -1) : 0);
       return T([x + Math.cos(t) * a * f, Math.sin(t) * b * f, z]);
     });
@@ -336,19 +368,19 @@ function library(L) {
     F.box(F.l / 2, F.l, -0.1, 0.34, 4.72, ORD);
     for (let i = 0; i <= n; i++) {
       const s = Math.min(F.l - 0.6, Math.max(0.6, i * w));
-      for (let k = 0; k < 4; k++) F.box(s, 1.9, -0.05, 0.13, 1.42 + k * 0.77, 1.42 + k * 0.77 + 0.7);
+      for (let k = 0; k < 3; k++) F.box(s, 1.9, -0.05, 0.13, 1.42 + k * 1.02, 1.42 + k * 1.02 + 0.92);
       F.box(s, 1.45, -0.05, 0.84, 4.5, ORD + 0.02, true);
       engaged(L, F, s, 0.5, ORD, ENT);
     }
     for (let i = 0; i < n; i++) {
       const c = (i + 0.5) * w;
-      archivolt(L, F, c, 11.3 - 1.125, 1.125, 0.32, -0.05, 0.12, 10);
+      archivolt(L, F, c, 11.3 - 1.125, 1.125, 0.32, -0.05, 0.12, 7);
       F.box(c, 2.5, -0.05, 0.22, 5.62, 5.92, true);
       F.box(c, 2.3, -0.05, 0.2, 12.12, 12.38, true);
       F.box(c, 2.4, -0.05, 0.24, 14.78, 15.02, true);
     }
-    entablature(L, F, ENT, TOP, 0.95, 0.62);
-    balustrade(L, F.at(0.3, -0.1), F.at(F.l - 0.3, -0.1), TOP + 0.05, 1.3, 0.5);
+    entablature(L, F, ENT, TOP, 0.95, 0.84);
+    balustrade(L, F.at(0.3, -0.1), F.at(F.l - 0.3, -0.1), TOP + 0.05, 1.3, 0.72);
     // wall fountain in the niche beside the portico
     const c = side < 0 ? F.l - w / 2 : w / 2,
       [fu, fv] = F.at(c, 0.15);
@@ -362,7 +394,7 @@ function library(L) {
     // end pavilion with a great arched window between paired columns, under a pediment
     const P = side < 0 ? line(L, [-HALF, FRONT - 1.4], [-47.5, FRONT - 1.4]) : line(L, [47.5, FRONT - 1.4], [HALF, FRONT - 1.4]),
       m = P.l / 2;
-    pierced(L, P, 0, ENT, 1.2, [{ c: m, w: 1.7, y0: 1.7, y1: 3.8 }, { c: m, w: 4.3, y0: 5.9, y1: 13.6, kind: 'round', n: 14, lit: 1, warm: [96, 66, 34], d: 0.95 }], 0.5, R);
+    pierced(L, P, 0, ENT, 1.2, [{ c: m, w: 1.7, y0: 1.7, y1: 3.8 }, { c: m, w: 4.3, y0: 5.9, y1: 13.6, kind: 'round', n: 14, lit: 1, warm: [84, 64, 38], d: 0.95 }], 0.5, R);
     L.prism([P.a, P.at(P.l), P.at(P.l, -1.5), P.at(0, -1.5)], 0, TOP, { roof: false });
     P.box(m, P.l + 0.5, -0.2, 0.3, TER - 0.1, TER + 0.55);
     P.box(m, P.l + 0.3, -0.2, 0.42, 4.5, 4.72, true);
@@ -370,10 +402,10 @@ function library(L) {
     archivolt(L, P, m, 13.6 - 2.15, 2.15, 0.5, -0.05, 0.2, 14);
     for (const s of [1.05, 2.75, P.l - 2.75, P.l - 1.05]) {
       P.box(s, 1.45, -0.05, 1.3, TER, ORD + 0.02);
-      corinthian(L, ...P.at(s, 0.6), 0.5, ORD + 0.02, ENT);
+      corinthian(L, ...P.at(s, 0.6), 0.5, ORD + 0.02, ENT, false);
     }
     P.box(m, P.l, -0.2, 1.05, ENT, TOP - 0.8, true);
-    entablature(L, P, ENT, TOP, 0.75, 0.62, 0.3, 1);
+    entablature(L, P, ENT, TOP, 0.75, 0.84, 0.3, 1);
     const f0 = P.at(-0.9, 1.05),
       f1 = P.at(P.l + 0.9, 1.05),
       gl = P.l + 1.8;
@@ -393,7 +425,7 @@ function library(L) {
     }
     P.box(m, 0.5, 0.95, 1.3, TOP + 0.1, TOP + 2.1);
     marble(L, 0.3);
-    balustrade(L, P.at(side < 0 ? 0.2 : P.l - 0.2, -0.4), side < 0 ? [-HALF + 0.2, FRONT + 6] : [HALF - 0.2, FRONT + 6], TOP + 0.05, 1.3, 0.5);
+    balustrade(L, P.at(side < 0 ? 0.2 : P.l - 0.2, -0.4), side < 0 ? [-HALF + 0.2, FRONT + 6] : [HALF - 0.2, FRONT + 6], TOP + 0.05, 1.3, 0.72);
   }
   portico(L, R);
   sides(L, R);
@@ -408,7 +440,11 @@ function portico(L, R) {
   L.prism([[-14, -45.6], [14, -45.6], [14, FRONT], [-14, FRONT]], -0.4, POR, { roof: 'same' });
   // three deep barrel-vaulted arches, with the doors at the back of them
   pierced(L, F, POR, ENT, 4.4, C.map((c) => ({ c, w: 5.1, y0: POR + 0.02, y1: 14, kind: 'round', n: 20, open: true })), 0.6, R);
-  L.prism([[-14, -43.4], [14, -43.4], [14, FRONT + 0.4], [-14, FRONT + 0.4]], POR, ENT, { roof: false }); // sides; the front face is behind the wall
+  for (const e of [-1, 1]) {
+    const S = e < 0 ? line(L, [-14, FRONT + 0.4], [-14, -43.4]) : line(L, [14, -43.4], [14, FRONT + 0.4]);
+    L.quad([...S.a, POR], [...S.b, POR], [...S.b, ENT], [...S.a, ENT]);
+    for (const c of [0.75, S.l - 0.75]) S.box(c, 1.1, -0.05, 0.25, POR, ENT);
+  }
   const D = line(L, [-14, -39.1], [14, -39.1]);
   marble(L, 0.35, SHADE);
   C.forEach((c, i) => {
@@ -446,7 +482,7 @@ function portico(L, R) {
     L.light(u, v - 3, 9, [0.55, 0.4, 0.22]);
   });
   // the great columns: pairs between the arches, one at each end
-  marble(L, 0.6);
+  marble(L, 0.72);
   for (const [u, w] of [[-12.35, 1.75], [-4.3, 3.45], [4.3, 3.45], [12.35, 1.75]]) {
     L.box(u, -44.55, w + 0.2, 1.95, POR, POR + 0.4);
     L.box(u, -44.5, w, 1.75, POR + 0.4, 5.3);
@@ -457,15 +493,17 @@ function portico(L, R) {
     entablature(L, Q, ENT, TOP, 0.75, 0, 0.12, 1.65);
     for (const e of w > 2 ? [-0.86, 0.86] : [0]) robed(L, u + e, -44.55, TOP, 3.35, -PI / 2 + e * 0.12, Math.round(u + e + 20));
   }
-  entablature(L, F, ENT, TOP, 0.95, 0.62);
+  entablature(L, F, ENT, TOP, 0.95, 0.84);
   for (const e of [-1, 1]) {
     const S = e < 0 ? line(L, [-14, FRONT], [-14, -43.4]) : line(L, [14, -43.4], [14, FRONT]);
-    entablature(L, S, ENT, TOP, 0.95, 0.62);
+    entablature(L, S, ENT, TOP, 0.95, 0.84);
   }
   // attic with three inscribed panels
   marble(L, 0.55);
+  marble(L, 0.28, WALL);
   L.prism([[-13.7, -43.1], [13.7, -43.1], [13.7, -26], [-13.7, -26]], TOP, 23.7, { roof: 'same' });
   L.prism([[-21.5, FRONT + 1.2], [21.5, FRONT + 1.2], [21.5, -13], [-21.5, -13]], TOP - 0.2, 21.4, { roof: [150, 146, 138] });
+  marble(L, 0.55);
   const A = line(L, [-13.7, -43.1], [13.7, -43.1]);
   A.box(A.l / 2, A.l + 0.3, -0.2, 0.16, TOP, TOP + 0.5);
   A.box(A.l / 2, A.l + 0.5, -17.3, 0.25, 23.05, 23.3, true);
@@ -479,8 +517,27 @@ function portico(L, R) {
     L.mat('stone', [112, 104, 92]);
     const w = t.split(' '),
       rows = [w.slice(0, 2).join(' '), w[2]];
-    rows.forEach((s, k) => L.text(s, [...A.at(c - L.textWidth(s, 0.62) / 2, 0.03), 21.2 - k * 1.1], 0, 0.62, 0.035));
+    rows.forEach((s, k) => carve(L, A, s, c - L.textWidth(s, 0.62) / 2, 21.2 - k * 1.1, 0.62, 0.09));
   });
+}
+
+// flat letters on a wall, from the toolkit's stroke font
+function carve(L, F, text, s, y, h, w) {
+  const k = h / 6;
+  for (const ch of text) {
+    for (const st of (FONT[ch] || '').split('|'))
+      for (let i = 0; i + 3 < st.length; i += 2) {
+        let a = [+st[i] * k, +st[i + 1] * k],
+          b = [+st[i + 2] * k, +st[i + 3] * k];
+        if (a[0] > b[0]) [a, b] = [b, a];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+          x = ((b[0] - a[0]) / l) * (w / 2),
+          z = ((b[1] - a[1]) / l) * (w / 2),
+          p = (q, e, g) => [...F.at(s + q[0] + x * e - z * g, 0.04), y + q[1] + z * e + x * g];
+        L.quad(p(a, -1, -1), p(b, 1, -1), p(b, 1, 1), p(a, -1, 1));
+      }
+    s += k * 5.6;
+  }
 }
 
 // the 42nd Street and 40th Street walls
@@ -504,6 +561,7 @@ function sides(L, R) {
       for (const s of [-1.7, 1.7]) F.box(c + s, 0.6, 0, 0.7, -0.5, 4.15);
       L.light(...F.at(c, 3), 7, [0.4, 0.3, 0.17]);
       for (const s of [-2.6, 2.6]) lampPost(L, ...F.at(c + s, 1.6), 0, 3);
+      marble(L, 0.2);
     }
     F.box(F.l / 2, F.l, -0.1, 0.4, 4.5, ORD);
     for (let i = 0; i <= n; i++) {
@@ -512,10 +570,10 @@ function sides(L, R) {
       F.box(s, 1.3, -0.05, 0.5, ENT - 0.9, ENT, true);
     }
     for (let i = 0; i < n; i++) {
-      archivolt(L, F, (i + 0.5) * w, 11.3 - 1.2, 1.2, 0.3, -0.05, 0.12, 8);
+      archivolt(L, F, (i + 0.5) * w, 11.3 - 1.2, 1.2, 0.3, -0.05, 0.12, 6);
       F.box((i + 0.5) * w, 2.3, -0.05, 0.22, 14.78, 15.02, true);
     }
-    entablature(L, F, ENT, TOP, 0.95, 1.1);
+    entablature(L, F, ENT, TOP, 0.95, 0);
     F.box(F.l / 2, F.l, -0.5, -0.1, TOP, TOP + 1.3);
   }
 }
@@ -530,7 +588,7 @@ function rear(L, R) {
     pierced(L, F, -1, ENT, 0.8, holes, 0.25, R);
     F.box(F.l / 2, F.l, -0.1, 0.4, 4.5, ORD);
     for (const s of [0.6, 5.25, F.l - 0.6]) F.box(s, 1.1, -0.05, 0.34, ORD, ENT);
-    entablature(L, F, ENT, TOP, 0.95, 0.62);
+    entablature(L, F, ENT, TOP, 0.95, 0.84);
     F.box(F.l / 2, F.l, -0.5, -0.1, TOP, TOP + 1.3);
   }
   const F = line(L, [W, REAR + 0.7], [-W, REAR + 0.7]),
@@ -541,7 +599,7 @@ function rear(L, R) {
     slots = [];
   for (let i = 0; i < n; i++) {
     const c = m + (i + 0.5) * w;
-    holes.push({ c, w: 5.7, y0: 20.3, y1: 27.6, kind: 'round', n: 16, lit: 1, warm: [112, 76, 38], d: 0.9 });
+    holes.push({ c, w: 5.7, y0: 20.3, y1: 27.6, kind: 'round', n: 16, lit: 1, warm: [104, 78, 46], d: 0.9 });
     for (let k = -2; k <= 2; k++) {
       slots.push(c + k * 1.78);
       holes.push({ c: c + k * 1.78, w: 0.86, y0: 3, y1: 17.9, lit: 0.16, warm: [66, 47, 26], bare: true, d: 0.6 });
@@ -565,9 +623,12 @@ function rear(L, R) {
     F.box(s, 1.9, -0.05, 0.3, 19.3, 28.2);
   }
   for (let i = 0; i < n; i++) archivolt(L, F, m + (i + 0.5) * w, 27.6 - 2.85, 2.85, 0.45, -0.05, 0.16, 16);
-  entablature(L, F, 28.2, 30.2, 0.85, 0.8);
+  entablature(L, F, 28.2, 30.2, 0.85, 1.1);
   // returns down the sides of the reading room block
-  L.prism([[W, REAR], [W, REAR + 0.7], [-W, REAR + 0.7], [-W, REAR]], -1, 30.2, { roof: false });
+  for (const e of [1, -1]) {
+    const S = e > 0 ? line(L, [W, REAR - 0.4], [W, REAR + 0.7]) : line(L, [-W, REAR + 0.7], [-W, REAR - 0.4]);
+    L.quad([...S.a, -1], [...S.b, -1], [...S.b, 30.2], [...S.a, 30.2]);
+  }
 }
 
 function roofs(L) {
@@ -622,8 +683,8 @@ function frontTerrace(L) {
   for (const e of [-1, 1]) {
     const a = e < 0 ? [-E, -61] : [17.6, -61],
       b = e < 0 ? [-17.6, -61] : [E, -61];
-    balustrade(L, a, b, TER, 0.95, 0.46);
-    balustrade(L, [e * E, -60.6], [e * E, -41], TER, 0.95, 0.46);
+    balustrade(L, a, b, TER, 0.95, 0.52);
+    balustrade(L, [e * E, -60.6], [e * E, -41], TER, 0.95, 0.52);
     line(L, a, b).box((E - 17.6) / 2, E - 17.4, -0.1, 0.18, TER - 0.22, TER + 0.02, true);
   }
   // broad steps from the sidewalk, then the main flight up to the portico
@@ -658,7 +719,7 @@ function lion(L, u0, v0) {
   const base = 1.72,
     k = 1.04,
     T = ([x, y, z]) => [u0 + y * k, v0 - x * k, base + z * k];
-  marble(L, 0.35, [222, 214, 204]);
+  L.mat('awning', [236, 225, 210], { flood: 0.14, tint: 'warm' }); // untextured, so it reads as smooth marble
   L.box(u0, v0, 2.6, 5.5, -0.5, 0.36);
   L.box(u0, v0, 2.4, 5.3, 0.36, 0.5);
   L.box(u0, v0, 2.1, 4.95, 0.5, 1.42);
@@ -676,35 +737,35 @@ function lion(L, u0, v0) {
   skin(L, [[-1.86, 0.5, 0, 0], [-1.82, 0.5, 0.2, 0.2], [-1.66, 0.5, 0.42, 0.4], [-1.35, 0.5, 0.52, 0.53], [-0.95, 0.5, 0.52, 0.55], [-0.5, 0.46, 0.46, 0.49], [-0.1, 0.48, 0.47, 0.51], [0.3, 0.57, 0.52, 0.62], [0.65, 0.68, 0.52, 0.72], [0.95, 0.74, 0.46, 0.7], [1.14, 0.76, 0.32, 0.52], [1.24, 0.76, 0, 0]].map(ring));
   for (const s of [-1, 1]) {
     // haunch, folded hind leg and foot
-    blob(L, T, [-0.98, s * 0.5, 0.47], [0.66, 0.27, 0.46], { n: 14, m: 9, pitch: -0.25 });
-    limb(L, T, [[-0.62, s * 0.64, 0.4, 0.2], [-0.35, s * 0.68, 0.2, 0.17], [-0.7, s * 0.72, 0.13, 0.13]], 8);
+    blob(L, T, [-0.98, s * 0.5, 0.47], [0.66, 0.27, 0.46], { n: 12, m: 7, pitch: -0.25 });
+    blob(L, T, [-0.52, s * 0.63, 0.27], [0.34, 0.17, 0.25], { n: 10, m: 6, pitch: -0.35 });
     limb(L, T, [[-0.7, s * 0.74, 0.12, 0.12], [-0.25, s * 0.76, 0.11, 0.12], [0.02, s * 0.76, 0.11, 0.135]], 8);
-    for (const t of [-0.075, 0, 0.075]) blob(L, T, [0.13, s * 0.76 + t, 0.075], [0.1, 0.045, 0.075], { n: 6, m: 4 });
+    for (const t of [-0.075, 0, 0.075]) blob(L, T, [0.13, s * 0.76 + t, 0.075], [0.1, 0.045, 0.075], { n: 5, m: 4 });
     // shoulder, foreleg stretched out in front, paw with four toes
-    blob(L, T, [0.62, s * 0.47, 0.66], [0.38, 0.23, 0.56], { n: 12, m: 8, pitch: 0.25 });
-    limb(L, T, [[0.5, s * 0.56, 0.42, 0.24], [0.62, s * 0.56, 0.22, 0.215], [1.1, s * 0.52, 0.2, 0.185], [1.6, s * 0.47, 0.165, 0.155], [1.86, s * 0.46, 0.15, 0.165]], 10);
+    blob(L, T, [0.62, s * 0.47, 0.66], [0.38, 0.23, 0.56], { n: 10, m: 6, pitch: 0.25 });
+    limb(L, T, [[0.5, s * 0.56, 0.42, 0.24], [0.62, s * 0.56, 0.22, 0.215], [1.1, s * 0.52, 0.2, 0.185], [1.6, s * 0.47, 0.165, 0.155], [1.86, s * 0.46, 0.15, 0.165]], 8);
     blob(L, T, [2.0, s * 0.46, 0.15], [0.23, 0.19, 0.155], { n: 10, m: 6 });
-    for (const t of [-0.135, -0.045, 0.045, 0.135]) blob(L, T, [2.15 - Math.abs(t) * 0.35, s * 0.46 + t, 0.095], [0.115, 0.05, 0.095], { n: 6, m: 5 });
+    for (const t of [-0.135, -0.045, 0.045, 0.135]) blob(L, T, [2.15 - Math.abs(t) * 0.35, s * 0.46 + t, 0.095], [0.115, 0.05, 0.095], { n: 6, m: 4 });
   }
   // tail curling round the right flank to its tuft
   limb(L, T, [[-1.72, -0.1, 0.42, 0.1], [-1.92, -0.34, 0.2, 0.085], [-1.75, -0.76, 0.09, 0.075], [-1.2, -0.92, 0.08, 0.07], [-0.75, -0.94, 0.08, 0.075]], 7);
   blob(L, T, [-0.55, -0.94, 0.1], [0.24, 0.1, 0.1], { n: 8, m: 5 });
   // mane: overlapping shaggy layers from the chest to the crown
   const shag = (lobes, d) => (a, t, i, j) => 1 + (j % 2 ? d : -d) * Math.min(1, Math.sin(a) * 1.4) + (i % 2 ? 0.025 : -0.025);
-  blob(L, T, [0.98, 0, 0.92], [0.4, 0.5, 0.62], { n: 26, m: 9, pitch: 0.12, mod: shag(13, 0.045) });
-  blob(L, T, [0.86, 0, 1.38], [0.46, 0.58, 0.58], { n: 28, m: 10, pitch: 0.3, mod: shag(14, 0.055) });
-  blob(L, T, [1.02, 0, 1.68], [0.32, 0.5, 0.52], { n: 26, m: 9, pitch: 0.12, mod: shag(13, 0.06) });
+  blob(L, T, [0.98, 0, 0.92], [0.4, 0.5, 0.62], { n: 20, m: 7, pitch: 0.12, mod: shag(13, 0.05) });
+  blob(L, T, [0.86, 0, 1.38], [0.46, 0.58, 0.58], { n: 22, m: 8, pitch: 0.3, mod: shag(14, 0.06) });
+  blob(L, T, [1.02, 0, 1.68], [0.32, 0.5, 0.52], { n: 20, m: 7, pitch: 0.12, mod: shag(13, 0.065) });
   // locks round the face
-  for (let i = 0; i < 15; i++) {
-    const a = -0.75 + (i / 14) * (PI + 1.5),
+  for (let i = 0; i < 12; i++) {
+    const a = -0.75 + (i / 11) * (PI + 1.5),
       c = Math.cos(a),
       s = Math.sin(a);
-    limb(L, T, [[1.24, c * 0.33, 1.7 + s * 0.34, 0.07], [1.2, c * 0.46, 1.69 + s * 0.47, 0.075], [1.06, c * 0.56, 1.64 + s * 0.55, 0.045]], 5);
+    limb(L, T, [[1.24, c * 0.33, 1.7 + s * 0.34, 0.07], [1.2, c * 0.46, 1.69 + s * 0.47, 0.075], [1.06, c * 0.56, 1.64 + s * 0.55, 0.045]], 4);
   }
   // beard
-  for (const y of [-0.14, 0, 0.14]) limb(L, T, [[1.42, y, 1.42, 0.09], [1.4, y * 1.2, 1.24, 0.085], [1.3, y * 1.3, 1.04, 0.04]], 6);
+  for (const y of [-0.14, 0, 0.14]) limb(L, T, [[1.42, y, 1.42, 0.09], [1.4, y * 1.2, 1.24, 0.085], [1.3, y * 1.3, 1.04, 0.04]], 5);
   // head: skull, broad muzzle, chin, cheeks, brow, nose, ears
-  blob(L, T, [1.26, 0, 1.74], [0.32, 0.3, 0.32], { n: 14, m: 8 });
+  blob(L, T, [1.26, 0, 1.74], [0.32, 0.3, 0.32], { n: 12, m: 7 });
   limb(L, T, [[1.42, 0, 1.86, 0.13], [1.62, 0, 1.76, 0.115], [1.72, 0, 1.7, 0.1]], 8);
   for (const s of [-1, 1]) {
     blob(L, T, [1.63, s * 0.085, 1.61], [0.17, 0.125, 0.11], { n: 10, m: 6 });
@@ -719,13 +780,13 @@ function lion(L, u0, v0) {
   for (const s of [-1, 1]) blob(L, T, [1.555, s * 0.15, 1.8], [0.035, 0.05, 0.035], { n: 6, m: 4 });
   // the December wreath with its red bow
   const wr = [];
-  for (let i = 0; i <= 22; i++) {
-    const a = (i / 22) * 2 * PI,
+  for (let i = 0; i <= 18; i++) {
+    const a = (i / 18) * 2 * PI,
       c = Math.cos(a),
       s = Math.sin(a),
       q = [];
-    for (let j = 0; j < 7; j++) {
-      const t = (j / 7) * 2 * PI,
+    for (let j = 0; j < 6; j++) {
+      const t = (j / 6) * 2 * PI,
         r = 0.6 + Math.cos(t) * (i % 2 ? 0.125 : 0.095),
         d = Math.sin(t) * (i % 2 ? 0.125 : 0.095);
       q.push(T([1.0 + d - s * r * 0.42, c * r, 1.18 + s * r * 0.8 + d * 0.4]));
@@ -749,17 +810,17 @@ function flagpole(L, u, v) {
   L.box(u, v, 2.3, 2.3, TER + 0.3, TER + 0.85);
   L.mat('metal', BRONZE);
   const y = TER + 0.85;
-  L.lathe(u, v, [[y, 1.05], [y + 0.2, 1.05], [y + 0.32, 0.8], [y + 0.9, 0.62], [y + 1.05, 0.78], [y + 1.2, 0.76], [y + 1.4, 0.48], [y + 2.1, 0.36], [y + 2.6, 0.42], [y + 2.75, 0.3], [y + 3, 0.16]], 12);
-  for (let i = 0; i < 4; i++) L.ball(u + Math.cos(i * 1.571 + 0.785) * 1.05, v + Math.sin(i * 1.571 + 0.785) * 1.05, y + 0.14, 0.24, 6);
+  L.lathe(u, v, [[y, 1.05], [y + 0.25, 0.95], [y + 0.9, 0.62], [y + 1.1, 0.78], [y + 1.4, 0.48], [y + 2.6, 0.4], [y + 3, 0.16]], 10);
+  for (let i = 0; i < 4; i++) L.box(u + Math.cos(i * 1.571 + 0.785) * 1.05, v + Math.sin(i * 1.571 + 0.785) * 1.05, 0.5, 0.36, y, y + 0.32, i * 1.571 + 0.785);
   L.mat('trim', [214, 212, 204]);
   L.rod([u, v, y + 2.9], [u, v, 25], 0.13, 8, 0.07);
   L.mat('metal', [190, 150, 60]);
-  L.ball(u, v, 25.15, 0.2, 8);
+  L.lathe(u, v, [[24.95, 0.05], [25.15, 0.2], [25.35, 0.01]], 6);
   // flag hanging in light air, blowing north
   const X = 5.4,
     H = 3.1,
     P = (x, z) => [u + 0.1 + x * 0.94, v + Math.sin(x * 1.5 + u) * 0.22 * Math.min(1, x), 24.7 - H + z - x * 0.16];
-  const strip = (x0, x1, z0, z1, n) => {
+  const cloth = (x0, x1, z0, z1, n) => {
     for (let i = 0; i < n; i++) {
       const a = x0 + ((x1 - x0) * i) / n,
         b = x0 + ((x1 - x0) * (i + 1)) / n;
@@ -769,24 +830,24 @@ function flagpole(L, u, v) {
   };
   for (let i = 0; i < 13; i++) {
     L.mat('awning', i % 2 ? [224, 220, 210] : [168, 30, 42]);
-    strip(i > 5 ? X * 0.4 : 0, X, (H * i) / 13, (H * (i + 1)) / 13, 4);
+    cloth(i > 5 ? X * 0.4 : 0, X, (H * i) / 13, (H * (i + 1)) / 13, 2);
   }
   L.mat('awning', [36, 44, 92]);
-  strip(0, X * 0.4, (H * 6) / 13, H, 2);
+  cloth(0, X * 0.4, (H * 6) / 13, H, 2);
 }
 
 // cast lamp standard with a globe lantern, ornate foot and a pair of scrolls under the lantern
 function lampPost(L, u, v, y, h = 4.2, gold) {
   L.mat('metal', gold ? BRONZE : IRON);
   L.box(u, v, 0.56, 0.56, y - 0.25, y + 0.14);
-  L.lathe(u, v, [[y + 0.14, 0.26], [y + 0.3, 0.26], [y + 0.42, 0.17], [y + 0.8, 0.13], [y + 0.88, 0.19], [y + 0.96, 0.12], [y + h - 0.95, 0.06], [y + h - 0.88, 0.12], [y + h - 0.8, 0.07], [y + h - 0.62, 0.1], [y + h - 0.52, 0.2]], 8);
+  L.lathe(u, v, [[y + 0.14, 0.27], [y + 0.32, 0.25], [y + 0.82, 0.12], [y + 0.94, 0.17], [y + h - 0.9, 0.06], [y + h - 0.52, 0.2]], 6);
   for (const e of [-1, 1]) {
-    L.beam([u, v + e * 0.06, y + h - 1.15], [u, v + e * 0.3, y + h - 0.86], 0.028);
-    L.beam([u, v + e * 0.3, y + h - 0.86], [u, v + e * 0.17, y + h - 0.56], 0.028);
+    stick(L, [u, v + e * 0.06, y + h - 1.15], [u, v + e * 0.3, y + h - 0.86], 0.03);
+    stick(L, [u, v + e * 0.3, y + h - 0.86], [u, v + e * 0.17, y + h - 0.56], 0.03);
   }
-  L.lathe(u, v, [[y + h + 0.06, 0.27], [y + h + 0.1, 0.27], [y + h + 0.24, 0.12], [y + h + 0.3, 0.05], [y + h + 0.44, 0]], 8);
+  L.lathe(u, v, [[y + h + 0.06, 0.28], [y + h + 0.22, 0.13], [y + h + 0.44, 0.01]], 6);
   L.mat('glow', [255, 206, 136]);
-  L.lathe(u, v, [[y + h - 0.52, 0.14], [y + h - 0.34, 0.25], [y + h - 0.12, 0.27], [y + h + 0.06, 0.2]], 8);
+  L.lathe(u, v, [[y + h - 0.52, 0.14], [y + h - 0.3, 0.27], [y + h + 0.06, 0.21]], 7);
   L.bead(u, v, y + h - 0.2);
   L.light(u, v, 9, [0.5, 0.38, 0.22]);
 }
@@ -801,9 +862,10 @@ function park(L) {
     marble(L, 0.1, SHADE);
     const q = [[-67, FRONT], [-HALF - 0.05, FRONT], [-HALF - 0.05, REAR], [-67, REAR]];
     L.prism(q, -1, 1.1, { roof: 'same' });
-    balustrade(L, [-66.7, REAR - 0.3], [-66.7, FRONT + 0.3], 1.1, 0.9, 0.6);
-    balustrade(L, [-66.7, FRONT + 0.3], [-HALF - 0.6, FRONT + 0.3], 1.1, 0.9, 0.6);
-    balustrade(L, [-HALF - 0.6, REAR - 0.3], [-66.7, REAR - 0.3], 1.1, 0.9, 0.6);
+    const T = line(L, [-67, REAR], [-67, FRONT]);
+    T.box(T.l / 2, T.l, -0.4, 0, 1.1, 1.75);
+    T.box(T.l / 2, T.l + 0.2, -0.5, 0.1, 1.75, 1.92, true);
+    for (const v of [REAR - 0.2, FRONT + 0.2]) L.box(-63.2, v, 7.4, 0.4, 1.1, 1.85);
     L.mat('awning', [44, 68, 40]);
     for (let i = 0; i < 6; i++) L.box(-65, -31.5 + i * 13.4, 1.6, 11.6, 1.1, 2);
     L.mat('awning', [56, 84, 44]);
@@ -829,13 +891,13 @@ function park(L) {
 
   // two rows of lamps and rows of green chairs and tables
   for (const e of [-1, 1]) for (let i = 0; i < 6; i++) lampPost(L, e * 31.7, 88.5 + i * 15.6, g(e * 31.7, 88.5 + i * 15.6), 4.3);
-  for (const e of [-1, 1]) for (const v of [81.6, 63]) lampPost(L, e * 16.5, v, g(e * 16.5, v), 4.3);
+  for (const e of [-1, 1]) for (const v of [81.6]) lampPost(L, e * 16.5, v, g(e * 16.5, v), 4.3);
   const seat = (u, v, to) => chair(L, u, v, g(u, v) + 0.05, to);
   for (const e of [-1, 1]) {
     // facing the lawn
-    for (let v = 86; v < 170; v += 2.05) if (R() < 0.86) seat(e * (28.35 + R() * 0.35), v + R() * 0.5, (e > 0 ? PI : 0) + (R() - 0.5) * 0.9);
+    for (let v = 86; v < 170; v += 2.6) if (R() < 0.86) seat(e * (28.35 + R() * 0.35), v + R() * 0.5, (e > 0 ? PI : 0) + (R() - 0.5) * 0.9);
     // tables with a pair of chairs under the trees
-    for (let v = 91; v < 168; v += 5.2) {
+    for (let v = 91; v < 168; v += 6.4) {
       if (Math.abs(((v - 88.5) % 15.6) - 0) < 1.1) v += 1.4;
       const u = e * (30.25 + R() * 0.2),
         w = v + R() * 0.8,
@@ -845,7 +907,7 @@ function park(L) {
       if (R() < 0.9) seat(u - Math.sin(t) * 0.75, w + 0.78, -PI / 2 + (R() - 0.5) * 0.7);
     }
   }
-  for (let u = -24; u <= 24; u += 3.4) {
+  for (let u = -24; u <= 24; u += 4) {
     if (Math.abs(u) < 3) continue;
     const w = 82.9 + R() * 0.4;
     table(L, u, w, g(u, w) + 0.05);
@@ -872,7 +934,7 @@ function park(L) {
   rink(L);
   // glass-fronted holiday stalls: by the rink and along both sides of the fountain
   const S = [[20.6, 148.4, PI], [20.6, 152.4, PI], [-24.4, 149.6, 0], [-24.4, 153.6, 0]];
-  for (const e of [-1, 1]) for (const v of [175.6, 179.6, 192.4]) S.push([e * 16.4, v, e > 0 ? PI : 0]);
+  for (const e of [-1, 1]) for (const v of [175.6, 179.6]) S.push([e * 16.4, v, e > 0 ? PI : 0]);
   S.forEach(([u, v, to], i) => stall(L, u, v, to, i));
 }
 
@@ -883,18 +945,24 @@ function chair(L, u, v, y, to) {
     p = (x, w, z) => [u + x * c - w * s, v + x * s + w * c, y + z];
   L.mat('trim', GREEN);
   for (const w of [-0.19, 0.19]) {
-    L.beam(p(0.2, w, 0), p(-0.24, w, 0.82), 0.014);
-    L.beam(p(-0.2, w, 0), p(0.18, w, 0.45), 0.014);
+    stick(L, p(0.2, w, 0), p(-0.24, w, 0.82), 0.015);
+    stick(L, p(-0.2, w, 0), p(0.18, w, 0.45), 0.015);
   }
-  L.box(u + 0.01 * c, v + 0.01 * s, 0.4, 0.4, y + 0.435, y + 0.465, to);
-  for (const z of [0.64, 0.77]) L.beam(p(-0.15 - (z - 0.64) * 0.55, -0.2, z), p(-0.15 - (z - 0.64) * 0.55, 0.2, z), 0.034);
+  L.quad(p(-0.2, -0.2, 0.46), p(0.2, -0.2, 0.46), p(0.2, 0.2, 0.46), p(-0.2, 0.2, 0.46));
+  L.quad(p(0.2, -0.2, 0.42), p(0.2, 0.2, 0.42), p(0.2, 0.2, 0.46), p(0.2, -0.2, 0.46));
+  for (const z of [0.6, 0.73]) {
+    const x = -0.12 - (z - 0.6) * 0.55,
+      q = [p(x, -0.2, z), p(x, 0.2, z), p(x - 0.04, 0.2, z + 0.08), p(x - 0.04, -0.2, z + 0.08)];
+    L.quad(...q).quad(q[1], q[0], q[3], q[2]);
+  }
 }
 function table(L, u, v, y) {
   L.mat('trim', GREEN);
-  L.lathe(u, v, [[y + 0.7, 0.3], [y + 0.735, 0.31], [y + 0.735, 0]], 10);
+  L.lathe(u, v, [[y + 0.69, 0.3], [y + 0.735, 0.31]], 8);
+  L.flat(L.ring(u, v, 0.31, 8), y + 0.735, 'same');
   for (let i = 0; i < 3; i++) {
     const a = i * 2.094 + u;
-    L.beam([u + Math.cos(a) * 0.24, v + Math.sin(a) * 0.24, y], [u - Math.cos(a) * 0.12, v - Math.sin(a) * 0.12, y + 0.71], 0.014);
+    stick(L, [u + Math.cos(a) * 0.24, v + Math.sin(a) * 0.24, y], [u - Math.cos(a) * 0.12, v - Math.sin(a) * 0.12, y + 0.71], 0.015);
   }
 }
 
@@ -927,7 +995,8 @@ function memorial(L) {
       L.quad(q(i + 1, k), q(i, k), q(i, k + 1), q(i + 1, k + 1));
     }
   marble(L, 0.45);
-  L.prism([[-2.6, v0 - 1.7], [2.6, v0 - 1.7], [2.6, v0 + 0.3], [-2.6, v0 + 0.3]], b, b + 6.6, { roof: false });
+  const k3 = [[-2.6, v0 + 0.3], [-2.6, v0 - 1.7], [2.6, v0 - 1.7], [2.6, v0 + 0.3]];
+  for (let i = 0; i < 3; i++) L.quad([...k3[i], b], [...k3[i + 1], b], [...k3[i + 1], b + 6.6], [...k3[i], b + 6.6]);
   archivolt(L, F, F.l / 2, b + 4.05, 1.85, 0.35, -0.05, 0.15, 12);
   for (const s of [0.75, F.l - 0.75]) L.column(...F.at(s, 0.75), 0.34, b, b + 5.9, 12);
   F.box(F.l / 2, F.l + 0.5, -2.6, 1.3, b + 6.5, b + 7.1, true);
@@ -965,7 +1034,7 @@ function restaurant(L) {
     const F = line(L, p, q),
       n = Math.round(F.l / 3.4);
     for (let i = 0; i <= n; i++) F.box((F.l * i) / n, 0.42, -0.1, 0.3, y - 0.4, y + h + 0.5);
-    for (let i = 0; i < n * 4; i++) if (i % 4) L.beam([...F.at((F.l * i) / n / 4, 0.06), y + 0.35], [...F.at((F.l * i) / n / 4, 0.06), y + h], 0.035);
+    for (let i = 0; i < n * 4; i++) if (i % 4) strip(L, F, (F.l * i) / n / 4, y + 0.35, (F.l * i) / n / 4, y + h, 0.08, 0.06);
     for (const z of [0.35, 2.7, 3.7, h]) L.beam([...F.at(0, 0.1), y + z], [...F.at(F.l, 0.1), y + z], z > 5 ? 0.16 : 0.06);
   }
 }
@@ -975,8 +1044,8 @@ function fountain(L) {
   const [u, v] = FOUNT,
     y = L.ground(u, v);
   L.mat('stone', GRANITE, { flood: 0.25, tint: 'warm' });
-  L.lathe(u, v, [[y - 0.3, 7.4], [y + 0.17, 7.4], [y + 0.17, 6.85], [y + 0.34, 6.85], [y + 0.34, 6.3], [y + 0.5, 6.3], [y + 0.5, 5.25], [y + 0.62, 5.1], [y + 1.05, 5.1], [y + 1.14, 5.32], [y + 1.3, 5.34], [y + 1.36, 5.24], [y + 1.36, 4.85], [y + 0.9, 4.78]], 40, { smooth: false });
-  L.lathe(u, v, [[y + 0.8, 1.1], [y + 1.4, 1], [y + 1.55, 0.6], [y + 2, 0.42], [y + 2.35, 0.46], [y + 2.5, 0.8], [y + 2.72, 1.5], [y + 2.95, 1.92], [y + 3.08, 2.0], [y + 3.14, 1.96], [y + 3.1, 1.7], [y + 2.95, 1.6]], 24);
+  L.lathe(u, v, [[y - 0.3, 7.4], [y + 0.17, 7.4], [y + 0.17, 6.85], [y + 0.34, 6.85], [y + 0.34, 6.3], [y + 0.5, 6.3], [y + 0.5, 5.2], [y + 1.05, 5.1], [y + 1.14, 5.34], [y + 1.36, 5.3], [y + 1.36, 4.85], [y + 1.05, 4.8]], 28, { smooth: false });
+  L.lathe(u, v, [[y + 0.8, 1.1], [y + 1.4, 1], [y + 1.55, 0.6], [y + 2, 0.42], [y + 2.35, 0.46], [y + 2.5, 0.8], [y + 2.72, 1.5], [y + 2.95, 1.92], [y + 3.14, 1.98], [y + 3.1, 1.7], [y + 2.95, 1.6]], 20);
   L.lathe(u, v, [[y + 2.9, 0.3], [y + 3.25, 0.2], [y + 3.4, 0.32], [y + 3.55, 0.12], [y + 3.75, 0]], 10);
   // lion-mask blocks on the rim of the bowl, where the water spills
   for (let i = 0; i < 8; i++) {
@@ -984,15 +1053,15 @@ function fountain(L) {
     L.box(u + Math.cos(a) * 1.95, v + Math.sin(a) * 1.95, 0.2, 0.3, y + 2.86, y + 3.14, a, true);
   }
   L.mat('metal', [92, 116, 128]);
-  L.flat(L.ring(u, v, 4.84, 40), y + 1.12, 'same');
+  L.flat(L.ring(u, v, 4.84, 28), y + 1.12, 'same');
   L.flat(L.ring(u, v, 1.68, 20), y + 3.04, 'same');
   L.mat('trim', [206, 220, 230], { flood: 0.5, tint: 'cool' });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * 2 * PI + 0.2,
       p = (r, z) => [u + Math.cos(a) * r, v + Math.sin(a) * r, y + z];
-    L.rod(p(2.02, 2.98), p(2.3, 2.7), 0.045, 5);
-    L.rod(p(2.3, 2.7), p(2.5, 2), 0.04, 5);
-    L.rod(p(2.5, 2), p(2.6, 1.12), 0.035, 5, 0.07);
+    L.rod(p(2.02, 2.98), p(2.3, 2.7), 0.045, 4);
+    L.rod(p(2.3, 2.7), p(2.5, 2), 0.04, 4);
+    L.rod(p(2.5, 2), p(2.6, 1.12), 0.035, 4, 0.07);
   }
   L.rod([u, v, y + 3.7], [u, v, y + 5], 0.07, 6, 0.015);
   for (let i = 0; i < 5; i++) {
@@ -1036,7 +1105,7 @@ function rink(L) {
     L.mat('metal', [150, 154, 156]);
     L.beam([...p, y + 1.06], [...q, y + 1.06], 0.03);
     const m = Math.max(1, Math.round(F.l / 2.2));
-    for (let k = 0; k < m; k++) L.beam([...F.at((F.l * k) / m), y + 0.78], [...F.at((F.l * k) / m), y + 1.06], 0.025);
+    for (let k = 0; k < m; k++) stick(L, [...F.at((F.l * k) / m), y + 0.78], [...F.at((F.l * k) / m), y + 1.06], 0.028);
   });
   // strings of warm bulbs between poles
   const M = [[-A + 1.5, -B - 0.8], [0, -B - 0.8], [A - 1.5, -B - 0.8], [A - 1.5, B + 0.8], [0, B + 0.8], [-A + 1.5, B + 0.8]].map((q) => [c[0] + q[0], c[1] + q[1], y + 5.6]);
@@ -1050,11 +1119,11 @@ function rink(L) {
       k = Math.round(l / 1.7),
       at = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] - 4 * t * (1 - t) * l * 0.055];
     L.mat('metal', [40, 40, 40]);
-    for (let s = 0; s < 6; s++) L.beam(at(s / 6), at((s + 1) / 6), 0.012);
+    for (let s = 0; s < 5; s++) stick(L, at(s / 5), at((s + 1) / 5), 0.013);
     L.mat('glow', [255, 196, 112]);
     for (let s = 1; s < k; s++) {
       const z = at(s / k);
-      L.beam([z[0], z[1], z[2] - 0.13], z, 0.05);
+      stick(L, [z[0], z[1], z[2] - 0.13], z, 0.055);
     }
   }
   for (const x of [-11, 0, 11]) L.light(c[0] + x, c[1], 9, [0.46, 0.5, 0.56]);
@@ -1077,31 +1146,31 @@ function stall(L, u, v, to, k) {
   L.box(u, v, D * 2 + 0.1, W * 2 + 0.1, y - 0.5, y + 0.14, to);
   // warm lining: back wall and ceiling seen through the glass
   L.mat('glow', [118, 78, 40]);
-  L.quad([...q(-D + 0.12, W), y + 0.14], [...q(-D + 0.12, -W), y + 0.14], [...q(-D + 0.12, -W), y + H], [...q(-D + 0.12, W), y + H]);
+  L.quad([...q(-D + 0.06, -W), y + 0.14], [...q(-D + 0.06, W), y + 0.14], [...q(-D + 0.06, W), y + H], [...q(-D + 0.06, -W), y + H]);
   L.mat('trim', [38, 42, 40]);
-  L.quad([...q(-D, -W), y + 0.14], [...q(-D, W), y + 0.14], [...q(-D, W), y + H], [...q(-D, -W), y + H]);
+  L.quad([...q(-D, W), y + 0.14], [...q(-D, -W), y + 0.14], [...q(-D, -W), y + H], [...q(-D, W), y + H]);
   // shelves of goods against the light
   const goods = [[176, 40, 44], [212, 170, 80], [52, 110, 84], [60, 88, 150], [226, 218, 204], [140, 70, 120]];
   for (const z of [1.15, 1.75]) {
     L.mat('wood', [70, 50, 34]);
     L.box(...q(-D + 0.35, 0), 0.4, W * 1.9, y + z - 0.05, y + z, to, true);
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 4; i++) {
       L.mat('awning', goods[(R() * 6) | 0]);
-      L.box(...q(-D + 0.4, (i - 3) * 0.41), 0.2 + R() * 0.12, 0.2 + R() * 0.14, y + z, y + z + 0.16 + R() * 0.24, to);
+      L.box(...q(-D + 0.4, (i - 1.5) * 0.72), 0.2 + R() * 0.12, 0.24 + R() * 0.2, y + z, y + z + 0.16 + R() * 0.24, to);
     }
   }
   L.mat('wood', [110, 84, 58]);
   L.box(...q(D - 0.35, 0), 0.55, W * 1.8, y + 0.14, y + 1, to);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     L.mat('awning', goods[(R() * 6) | 0]);
-    L.box(...q(D - 0.35, (i - 2.5) * 0.46), 0.26, 0.28, y + 1, y + 1.08 + R() * 0.2, to);
+    L.box(...q(D - 0.35, (i - 1.5) * 0.7), 0.26, 0.28, y + 1, y + 1.08 + R() * 0.2, to);
   }
   // slim dark frame of the glass walls
   L.mat('metal', [36, 44, 42]);
   for (const Q of [F, ...sides]) {
     const n = Q === F ? 3 : 2;
-    for (let i = 0; i <= n; i++) L.beam([...Q.at((Q.l * i) / n), y + 0.1], [...Q.at((Q.l * i) / n), y + H], 0.04);
-    for (const z of [0.18, 2.2, H]) L.beam([...Q.at(0), y + z], [...Q.at(Q.l), y + z], 0.04);
+    for (let i = Q === F ? 0 : 1; i <= n - (Q === F ? 0 : 1); i++) stick(L, [...Q.at((Q.l * i) / n), y + 0.1], [...Q.at((Q.l * i) / n), y + H], 0.04);
+    for (const z of [0.18, 2.2, H]) stick(L, [...Q.at(0), y + z], [...Q.at(Q.l), y + z], 0.04);
   }
   for (const Q of sides) {
     L.mat('glow', [96, 64, 34]);
@@ -1111,7 +1180,7 @@ function stall(L, u, v, to, k) {
   L.box(u, v, D * 2 + 0.7, W * 2 + 0.4, y + H, y + H + 0.2, to, true);
   // bulbs along the front eave
   L.mat('glow', [255, 200, 120]);
-  for (let i = 0; i < 8; i++) L.beam([...F.at((F.l * (i + 0.5)) / 8, 0.36), y + H - 0.1], [...F.at((F.l * (i + 0.5)) / 8, 0.36), y + H + 0.02], 0.045);
+  for (let i = 0; i < 8; i++) stick(L, [...F.at((F.l * (i + 0.5)) / 8, 0.36), y + H - 0.1], [...F.at((F.l * (i + 0.5)) / 8, 0.36), y + H + 0.02], 0.045);
   L.light(...F.at(F.l / 2, 1.6), 5, [0.62, 0.43, 0.22]);
 }
 
@@ -1132,7 +1201,7 @@ function distant(L) {
     const c = 2.6 + (i + 0.5) * 10.24;
     L.mat('metal', DARK);
     for (const k of [-2, -1, 0, 1, 2]) F.box(c + k * 1.78, 0.86, 0, 0.1, 3, 17.9);
-    L.mat('glow', [112, 76, 38]);
+    L.mat('glow', [104, 78, 46]);
     F.box(c, 5.4, 0, 0.1, 20.3, 27);
   }
   L.mat('slate', ROOF);

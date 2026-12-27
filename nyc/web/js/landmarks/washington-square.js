@@ -7,8 +7,7 @@ landmark({
   name: 'Washington Square Arch',
   at: [244.8, 2358.1],
   yaw: -0.562,
-  clear: [ARCH, LIB],
-  open: true,
+  clear: [{ poly: ARCH, open: true }, LIB],
   top: 52,
   look: 11,
   range: 1500,
@@ -30,7 +29,16 @@ const MARBLE = [228, 223, 211],
   H = 2.9, // half the depth
   O = 4.5, // half the opening
   SP = 9.5; // where the arch springs; its crown is at 14
-const marble = (L, flood, rgb = MARBLE) => L.mat('stone', rgb, { flood });
+const marble = (L, flood, rgb = MARBLE) => L.mat('stone', rgb, { flood: flood * 0.38 });
+// a small three-sided drop or bulb, r wide and 2h tall
+function gem(L, u, v, y, r, h, a = 0) {
+  const g = [0, 1, 2].map((i) => [u + Math.cos(a + i * 2.0944) * r, v + Math.sin(a + i * 2.0944) * r, y]);
+  for (let i = 0; i < 3; i++) {
+    const p = g[i], q = g[(i + 1) % 3];
+    L.tri(p, q, [u, v, y + h]);
+    L.tri(q, p, [u, v, y - h]);
+  }
+}
 // a face of the arch: s to the viewer's right, y up, o out of the wall -> [u, v, y]
 const north = (s, y, o = 0) => [-s, H + o, y],
   south = (s, y, o = 0) => [s, -H - o, y],
@@ -52,6 +60,17 @@ function knob(L, f, s, y, o, r, n = 8) {
 }
 function arch(L) {
   const both = [north, south];
+  L.mat('stone', [150, 147, 140]);
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 4; j++) {
+      const g = (a, b) => { const u = -10.4 + a * 2.6, v = -4.4 + b * 2.2; return [u, v, L.ground(u, v) + 0.07]; }, d = (p) => [p[0], p[1], p[2] - 0.3];
+      const c = [g(i, j), g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)];
+      L.quad(...c);
+      if (!j) L.quad(d(c[0]), d(c[1]), c[1], c[0]);
+      if (j === 3) L.quad(d(c[2]), d(c[3]), c[3], c[2]);
+      if (!i) L.quad(d(c[3]), d(c[0]), c[0], c[3]);
+      if (i === 7) L.quad(d(c[1]), d(c[2]), c[2], c[1]);
+    }
   // a moulding round a block: from projection o0 at y0 to o1 at y1
   const band = (u, lu, y0, o0, y1, o1 = o0) => {
     const a = L.rect(u, 0, lu + 2 * o0, 2 * H + 2 * o0), b = L.rect(u, 0, lu + 2 * o1, 2 * H + 2 * o1);
@@ -138,7 +157,7 @@ function arch(L) {
       relief(L, f, 0.27, 0.08, [g(5.06, -0.12), g(5.32, -0.12), g(5.32, 0.12), g(5.06, 0.12)]);
     }
     marble(L, 0.5);
-    relief(L, f, 0.62, 0.6, [[-0.42, 13.75], [0.42, 13.75], [0.68, 16], [-0.68, 16]]);
+    relief(L, f, 0.62, 0.6, [[-0.44, 14], [0.44, 14], [0.68, 16], [-0.68, 16]]);
     eagle(L, f);
     for (const k of [-1, 1]) victory(L, f, k);
     marble(L, 0.36);
@@ -201,7 +220,7 @@ function arch(L) {
     L.mat('stone', [104, 92, 76], { flood: 0.05 });
     lines.forEach((t, i) => {
       const w = L.textWidth(t, 0.33), y = 21.86 - i * 0.54, p = f(-w / 2, y, -0.13), q = f(w / 2, y, -0.13);
-      L.text(t, p, Math.atan2(q[1] - p[1], q[0] - p[0]), 0.33, 0.024);
+      L.text(t, p, Math.atan2(q[1] - p[1], q[0] - p[0]), 0.33, 0.032);
     });
   }
   // south piers: framed panels with wreaths and hanging ribbons
@@ -224,13 +243,13 @@ function arch(L) {
     frame2(L, s, 1.5);
     relief(L, north, 1.66, 1.5, rc(s - 1.16, s + 1.16, 3.05, 3.42));
     L.flat(quadOn(north, s, 1.16, 0.1, 1.66), 3.42, 'same');
-    marble(L, 0.42);
+    marble(L, 0.3, [186, 180, 168]);
     relief(L, north, 0.16, 0.16, rc(s - 1.8, s + 1.8, 3.5, 7.7));
     marble(L, 0.55);
     relief(L, north, 0.3, 0.3, rc(s - 1.9, s + 1.9, 7.7, 7.95));
     wreath(L, north, s, 8.4, 0.27, 0.1, 0.08);
     for (const d of [-1, 1]) maiden(L, s + d * 1.12, 3.5, d, k);
-    marble(L, 0.8, [234, 229, 217]);
+    marble(L, 0.8, [240, 236, 226]);
     washington(L, s, 3.42, k < 0);
   }
   for (const [u, v, r] of [[0, 0, 11], [-7, 8, 9], [7, 8, 9], [-7, -8, 9], [7, -8, 9]]) L.light(u, v, r, [1, 0.8, 0.52]);
@@ -377,7 +396,7 @@ function tree(L) {
     L.mat('glow', c);
     for (let i = j; i < 300; i += C.length) {
       const t = Math.pow(i / 300, 1.35), a = i * 2.39996, r = R(t) * 0.97, h = y + 1 + t * (top - 1.3) + 0.16;
-      L.lathe(u + Math.cos(a) * r, v + Math.sin(a) * r, [[h - 0.055, 0], [h, 0.05], [h + 0.055, 0]], 4, { smooth: false });
+      gem(L, u + Math.cos(a) * r, v + Math.sin(a) * r, h, 0.055, 0.06, a);
     }
   });
   L.mat('glow', [255, 214, 120]);
@@ -410,29 +429,29 @@ function fountain(L) {
     const g = (t) => { const q = at(r0 + (r1 - r0) * t, a); return [q[0], q[1], y0 + 4 * h * t * (1 - t) - (t > 0.5 ? (y0 - y) * (2 * t - 1) : 0)]; };
     for (let i = 0; i < n; i++) {
       const t = i / n, q = (i + 1) / n, wet = t > 0.55 ? 0.62 : 1;
-      L.rod(g(t), g(t + (q - t) * wet), w * (1 - t * 0.55), 4, w * (1 - q * 0.6));
+      L.rod(g(t), g(t + (q - t) * wet), w * (1 - t * 0.55), 3, w * (1 - q * 0.6));
     }
   };
-  L.mat('cable', [214, 226, 232], { flood: 0.6, tint: 'warm' });
-  for (let i = 0; i < 46; i++) {
-    const k = i / 46;
-    jet(i * 2.39996, 0.1 + 0.25 * k, 0.7 + 2.5 * k + rnd() * 0.5, y + 0.75, 8.2 - 4.6 * k * k - rnd() * 1.1, 0.055, 12);
+  L.mat('trim', [226, 236, 242], { flood: 0.3 });
+  for (let i = 0; i < 42; i++) {
+    const k = i / 42;
+    jet(i * 2.39996, 0.1 + 0.25 * k, 0.7 + 2.5 * k + rnd() * 0.5, y + 0.75, 8.2 - 4.6 * k * k - rnd() * 1.1, 0.058, 10);
   }
-  L.mat('cable', [226, 234, 238], { flood: 0.75, tint: 'warm' });
+  L.mat('trim', [240, 246, 250], { flood: 0.36 });
   L.lathe(u, v, [[y + 0.7, 0.2], [y + 3, 0.17], [y + 6, 0.12], [y + 8.4, 0.03]], 8);
   for (let i = 0; i < 150; i++) {
     const h = rnd(), q = at(0.15 + rnd() * (2.7 * (1 - h) + 0.35), rnd() * 6.283), z = y + 0.5 + h * 8.1, s = 0.03 + rnd() * 0.04;
-    L.lathe(q[0], q[1], [[z - s * 1.6, 0], [z, s], [z + s * 1.6, 0]], 4, { smooth: false });
+    gem(L, q[0], q[1], z, s, s * 1.8, i);
   }
-  L.mat('cable', [206, 220, 228], { flood: 0.5, tint: 'warm' });
+  L.mat('trim', [220, 232, 240], { flood: 0.26 });
   for (let i = 0; i < 24; i++) {
     const a = ((i + 0.5) / 24) * 2 * PI;
-    jet(a, 10.2, 6.4, y + 0.1, 1.9, 0.034, 9);
+    jet(a, 10.2, 6.4, y + 0.1, 1.9, 0.036, 8);
   }
-  // white water where the jets land
-  for (let i = 0; i < 40; i++) {
-    const c = i % 5 < 2, q = c ? at(6.4 + rnd() * 0.3 - 0.1, (((i * 3) % 24) + 0.5) * (PI / 12)) : at(1.7 + rnd() * 2, rnd() * 6.283);
-    L.lathe(q[0], q[1], [[y + 0.02, 0.2 + rnd() * 0.16], [y + 0.14 + rnd() * 0.12, 0]], 5, { smooth: false });
+  // drops leaping where the jets land
+  for (let i = 0; i < 130; i++) {
+    const c = i % 3 > 0, q = c ? at(6.4 + rnd() * 0.5 - 0.25, ((i % 24) + 0.5) * (PI / 12) + rnd() * 0.06 - 0.03) : at(1.6 + rnd() * 2.2, rnd() * 6.283);
+    gem(L, q[0], q[1], y + 0.05 + rnd() * 0.22, 0.03 + rnd() * 0.03, 0.05, i);
   }
   L.mat('glow', [255, 206, 140]);
   for (let i = 0; i < 12; i++) {
@@ -469,7 +488,7 @@ function fountain(L) {
 
 // ---------------------------------------------------------------- Jefferson Market Library
 // Its own frame: a runs along the Sixth Avenue front from the south, b into the block. y from its own ground floor.
-const BRICK = [142, 62, 46],
+const BRICK = [124, 66, 52],
   PALE = [206, 192, 164],
   LO = [67.2, 2709.2],
   LC = Math.cos(1.063),
@@ -505,17 +524,17 @@ function library(L) {
       const [e, f] = out(-0.34);
       L.slab(e, f, 0, lift(H), [], { back: false });
       // stones round the head, pale and dark by turns, and pale quoins down the sides
-      const c = w.rose ? [w.c, w.y0] : [w.c, w.y1 - (w.w || 0) * 0.6], z = w.ring || 0.34, [e1, f1] = out(0.06);
+      const c = w.rose ? [w.c, w.y0] : [w.c, w.y1 - (w.w || 0) * 0.6], z = w.ring || 0.34, [e1, f1] = out(0.04);
       const far = (q) => { const m = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1; return [q[0] + ((q[0] - c[0]) / m) * z, q[1] + ((q[1] - c[1]) / m) * z]; };
       for (let j = k * 2; j < (k ? n - 1 : n); j++) {
         j % 2 ? L.mat('stone', [110, 44, 34]) : pale(o.flood);
         const u = H[j], v = H[(j + 1) % n];
-        L.slab(e1, f1, 0.06, lift([u, far(u), far(v), v]), [], { back: false });
+        L.slab(e1, f1, 0, lift([u, far(u), far(v), v]), [], { back: false });
       }
       if (!k) return;
       pale(o.flood);
       const spring = H[2][1];
-      for (const s of [-1, 1]) L.slab(e1, f1, 0.06, lift(rc(...(s < 0 ? [w.c - w.w / 2 - z * 0.7, w.c - w.w / 2] : [w.c + w.w / 2, w.c + w.w / 2 + z * 0.7]), w.y0, spring)), [], { back: false });
+      for (const s of [-1, 1]) L.slab(e1, f1, 0, lift(rc(...(s < 0 ? [w.c - w.w / 2 - z * 0.7, w.c - w.w / 2] : [w.c + w.w / 2, w.c + w.w / 2 + z * 0.7]), w.y0, spring)), [], { back: false });
       if (!w.door) box(a, b, w.y0 - 0.22, w.y0, 0, -0.1, 0.16, w.c - w.w / 2 - 0.3, w.c + w.w / 2 + 0.3);
       // tracery: a mullion, a transom, and a ring in the head of the wide ones
       if (w.w > 1.1 && !w.door) {
@@ -666,7 +685,7 @@ function library(L) {
   tower(L, p, Y, wall, brick, pale, slate);
 }
 function tower(L, p, Y, wall, brick, pale, slate) {
-  const c = p(TW), rows = (r) => r.map(([y, q]) => [Y + y, q]), N = 28, turn = 1.625; // turn: heading of the a axis here
+  const c = p(TW), rows = (r) => r.map(([y, q]) => [Y + y, q]), N = 24, turn = 1.625; // turn: heading of the a axis here
   const spin = (r, n = N) => L.lathe(c[0], c[1], rows(r), n);
   const out = (th, r) => [TW[0] + Math.cos(th) * r, TW[1] + Math.sin(th) * r];
   pale(0.1);
@@ -682,10 +701,10 @@ function tower(L, p, Y, wall, brick, pale, slate) {
   const slit = (th, y, h, w = 0.6) => {
     const m = out(th, TR + 0.14), d = [-Math.sin(th), Math.cos(th)], A = p([m[0] - d[0], m[1] - d[1]]), B = p([m[0] + d[0], m[1] + d[1]]), sh = (r) => r.map(([s, z]) => [s, z + Y]);
     pale(0.12);
-    L.slab(A, B, 0.5, sh(L.opening(1, w + 0.44, y - 0.25, y + h + 0.3, 'pointed', 8)), [sh(L.opening(1, w, y, y + h, 'pointed', 8))], { back: false });
+    L.slab(A, B, 0.5, sh(L.opening(1, w + 0.44, y - 0.25, y + h + 0.3, 'pointed', 6)), [sh(L.opening(1, w, y, y + h, 'pointed', 6))], { back: false });
     L.mat('glow', [88, 62, 34]);
     const e = out(th, TR + 0.03), A2 = p([e[0] - d[0], e[1] - d[1]]), B2 = p([e[0] + d[0], e[1] + d[1]]);
-    L.slab(A2, B2, 0, sh(L.opening(1, w, y, y + h, 'pointed', 8)), [], { back: false });
+    L.slab(A2, B2, 0, sh(L.opening(1, w, y, y + h, 'pointed', 6)), [], { back: false });
   };
   for (const [th, y] of [[-1.57, 2], [-0.3, 2], [0.9, 2], [-1.2, 6.2], [0, 6.2], [1.2, 6.2], [-0.8, 9.6], [0.4, 9.6], [-1.57, 14.8], [0, 14.8], [1.57, 14.8], [-0.8, 18.5], [0.8, 18.5], [2.4, 18.5], [-1.57, 21.9], [0, 21.9], [1.57, 21.9], [3.14, 21.9], [-0.8, 25.8], [0.8, 25.8], [2.4, 25.8], [-2.4, 25.8]]) slit(th, y, 1.9);
   // the watch gallery: corbels, then an open arcade with a lit room behind
@@ -698,7 +717,7 @@ function tower(L, p, Y, wall, brick, pale, slate) {
   L.mat('glow', [78, 54, 28]);
   spin([[31.9, 3], [36.6, 3]], 16);
   for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 2 * PI, A = p(out(a, 4.62)), B = p(out(a + PI / 6, 4.62)), l = Math.hypot(B[0] - A[0], B[1] - A[1]), hole = L.opening(l / 2, 1.5, Y + 32.8, Y + 36, 'pointed', 8);
+    const a = (i / 12) * 2 * PI, A = p(out(a, 4.62)), B = p(out(a + PI / 6, 4.62)), l = Math.hypot(B[0] - A[0], B[1] - A[1]), hole = L.opening(l / 2, 1.5, Y + 32.8, Y + 36, 'pointed', 6);
     brick(0.25);
     L.slab(A, B, 0.55, rc(0, l, Y + 31.9, Y + 36.8), [hole], { back: true, base: 0, top: 40 });
     pale(0.35);

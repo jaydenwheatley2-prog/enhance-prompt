@@ -44,7 +44,7 @@ landmark({
 
 // ---- the Oculus
 const eye = (u) => Math.sqrt(Math.max(0, 1 - (u / HALF) ** 2));
-const spineY = (u) => 11.5 + 18.5 * (1 - (u / 56) ** 2); // 30 m in the middle, falling to each end
+const spineY = (u) => 8 + 22 * (1 - (u / 56) ** 2); // 30 m in the middle, falling to each end
 const spineV = (u) => 0.5 + 2.7 * eye(u); // half the width of the skylight
 const bez = (p, t) => {
   const s = 1 - t;
@@ -63,9 +63,9 @@ const wingAt = (u) => {
     k = 1 - 0.8 * s ** 2.3,
     g = spineV(u),
     H = spineY(u),
-    R = 20 * k,
+    R = 25 * k,
     rise = 20.5 * k;
-  return [[g, H - 0.3], [g + R * 0.12, H + rise * 0.42], [g + R * 0.55, H + rise * 0.74], [g + R, H + rise]];
+  return [[g, H - 0.3], [g + R * 0.3, H + rise * 0.4], [g + R * 0.7, H + rise * 0.8], [g + R, H + rise]];
 };
 const lean = (u) => 7 * Math.sign(u) * Math.abs(u / END) ** 2.4; // the end feathers reach out past the hall
 
@@ -94,11 +94,14 @@ function bar(L, P, thick, deep, tip) {
   if (tip) L.quad(...R[R.length - 1]);
 }
 
-const WHITE = [250, 250, 248];
+// smooth white paint, lit softly at night so that the light between the ribs is what you see
+const white = (L, flood = 0.1) => L.mat('cable', [250, 250, 248], { flood });
+// glass: grey by day, warm white at night (the floodlight stands in for the lit hall behind it)
+const glass = (L, k = 1) => L.mat('cable', [136 * k, 133 * k, 122 * k], { flood: 1 });
 function oculus(L) {
   const N = 100,
-    BODY = 8,
-    WING = 7,
+    BODY = 7,
+    WING = 6,
     gnd = (u, v) => L.ground(u, v) - 0.4;
   // ribs and wings
   for (let i = 0; i < N; i++) {
@@ -108,7 +111,7 @@ function oculus(L) {
         r = ribAt(u, y0),
         w = wingAt(u),
         small = 0.55 + 0.45 * eye(u);
-      L.mat('trim', WHITE, { flood: 0.34, tint: 'cool' });
+      white(L, 0.05);
       bar(
         L,
         Array.from({ length: BODY + 1 }, (_, k) => {
@@ -118,7 +121,7 @@ function oculus(L) {
         () => 0.17,
         (k) => (0.62 - 0.24 * (k / BODY)) * small,
       );
-      L.mat('trim', WHITE, { flood: 0.42, tint: 'cool' });
+      white(L, 0.13);
       bar(
         L,
         Array.from({ length: WING + 1 }, (_, k) => {
@@ -141,43 +144,44 @@ function oculus(L) {
       const A = ribAt(a, gnd(a, s * WIDE * eye(a)), 0.3),
         B = ribAt(b, gnd(b, s * WIDE * eye(b)), 0.3);
       for (let k = 0; k < BODY; k++) {
-        const t = (k + 0.5) / BODY,
-          j = 1 - 0.1 * ((i * 7 + k * 3) % 4) * 0.33,
-          q = (P, u, e) => {
+        const q = (P, u, e) => {
             const [v, y] = bez(P, e / BODY);
             return [u, s * v, y];
           },
           c = [q(A, a, k), q(B, b, k), q(B, b, k + 1), q(A, a, k + 1)];
-        L.mat('glow', [104, 97, 82].map((x) => x * j * (1.06 - 0.16 * t)));
+        glass(L, 1.06 - 0.02 * k);
         s < 0 ? L.quad(...c) : L.quad(c[1], c[0], c[3], c[2]);
       }
     }
     // skylight
     const g = spineV(a) - 0.2,
       h = spineV(b) - 0.2;
-    L.mat('glow', [98, 95, 86]);
+    glass(L, 0.95);
     L.quad([a, -g, spineY(a) + 0.1], [b, -h, spineY(b) + 0.1], [b, h, spineY(b) + 0.1], [a, g, spineY(a) + 0.1]);
-    L.mat('trim', WHITE, { flood: 0.34, tint: 'cool' });
+    white(L, 0.14);
     L.beam([a, -g, spineY(a) + 0.16], [a, g, spineY(a) + 0.16], 0.09);
     // the two arches that carry ribs and wings
     for (const s of [-1, 1]) L.beam([a, s * (g + 0.2), spineY(a)], [b, s * (h + 0.2), spineY(b)], 0.42);
   }
   // white kerb round the foot of the ribs
-  L.mat('trim', [226, 226, 222]);
-  for (let i = 0; i < 28; i++) {
-    const a = -END + (2 * END * i) / 28,
-      b = -END + (2 * END * (i + 1)) / 28;
+  L.mat('concrete', [214, 214, 210]);
+  for (let i = 0; i < 40; i++) {
+    const a = -END + (2 * END * i) / 40,
+      b = -END + (2 * END * (i + 1)) / 40;
     for (const s of [-1, 1]) {
-      const p = (u, o) => [u, s * (WIDE * eye(u) + o)],
-        q = [p(a, 0.75), p(b, 0.75), p(b, -0.3), p(a, -0.3)],
-        y = Math.max(L.ground(...q[0]), L.ground(...q[1])) + 0.32;
-      L.prism(q, y - 1.1, y, { roof: 'same' });
+      const p = (u, o, h) => {
+          const v = s * (WIDE * eye(u) + 0.75);
+          return [u, v - s * o, L.ground(u, v) + h];
+        },
+        [m, n] = s < 0 ? [a, b] : [b, a];
+      L.quad(p(m, 0, -0.5), p(n, 0, -0.5), p(n, 0, 0.3), p(m, 0, 0.3));
+      L.quad(p(m, 0, 0.3), p(n, 0, 0.3), p(n, 1.1, 0.3), p(m, 1.1, 0.3));
     }
   }
   for (const s of [-1, 1]) end(L, s);
   // light spilling on the plaza
-  for (const u of [-40, -20, 0, 20, 40]) for (const s of [-1, 1]) L.light(u, s * (WIDE * eye(u) + 5), 15, [0.62, 0.54, 0.4]);
-  for (const s of [-1, 1]) L.light(s * 60, 0, 13, [0.85, 0.74, 0.55]);
+  for (const u of [-40, -20, 0, 20, 40]) for (const s of [-1, 1]) L.light(u, s * (WIDE * eye(u) + 5), 14, [0.4, 0.33, 0.22]);
+  for (const s of [-1, 1]) L.light(s * 60, 0, 13, [0.6, 0.5, 0.35]);
 }
 // a flat white end: the arch-shaped wall that closes the ribs, with a glazed entrance under a plain hood
 function end(L, s) {
@@ -185,31 +189,31 @@ function end(L, s) {
     u = s * (END + 0.25),
     c = ribAt(s * END, g - 0.4),
     side = Array.from({ length: 9 }, (_, k) => bez(c, k / 8)),
+    P = side.slice(),
     W = 8,
     // seen from outside, left is -v at the Church Street end and +v at the other
     a = [u, -s * W],
     b = [u, s * W],
     out = [...side.map(([v, y]) => [W + v + 0.25, y]), ...side.reverse().map(([v, y]) => [W - v - 0.25, y])];
-  L.mat('trim', WHITE, { flood: 0.3, tint: 'cool' });
-  L.slab(a, b, 0.6, out, [], {});
-  // tall narrow panes above the hood, following the ribs
-  for (const x of [-2.55, -1.7, -0.85, 0, 0.85, 1.7, 2.55]) {
-    const top = 10.4 + (g + 0) - Math.abs(x) * 1.5 - 0.6;
-    L.mat('glow', [104, 97, 82]);
-    const e = s * (END + 0.3);
-    const q = [[e, -s * (0.26 - s * x), g + 5.4], [e, s * (0.26 + s * x), g + 5.4], [e, s * (0.26 + s * x), top], [e, -s * (0.26 - s * x), top]];
-    L.quad(...q);
+  white(L, 0.16);
+  L.slab(a, b, 0.6, out);
+  // slim ribs carry on across the wall
+  for (let i = -5; i <= 5; i++) {
+    const x = i * 0.95,
+      k = P.findIndex((q) => q[0] <= Math.abs(x) + 0.05),
+      top = k > 0 ? P[k - 1][1] + ((P[k][1] - P[k - 1][1]) * (P[k - 1][0] - Math.abs(x))) / (P[k - 1][0] - P[k][0]) : P[8][1];
+    L.beam([u + s * 0.1, x, g + 5.2], [u + s * 0.1, x, Math.min(top, P[8][1]) - 0.1], 0.13);
   }
   // hood
   const d = 3.7,
     m = s * (END + 0.25 + d / 2),
     f = s * (END + 0.25 + d);
-  L.mat('trim', WHITE, { flood: 0.34, tint: 'cool' });
+  white(L, 0.16);
   for (const t of [-1, 1]) L.box(m, t * 5.0, d, 0.8, g - 0.5, g + 4.3);
   L.slab([f + s * 0.02, -s * 5.4], [f + s * 0.02, s * 5.4], d, [[0, g + 3.7], [10.8, g + 3.7], [10.8, g + 4.4], [8.6, g + 5.1], [5.4, g + 5.35], [2.2, g + 5.1], [0, g + 4.4]]);
   // doors, set back
   const r = s * (END + 2.1);
-  L.mat('glow', [150, 128, 92]);
+  glass(L, 1.15);
   L.quad([r, -s * 4.6, g - 0.3], [r, s * 4.6, g - 0.3], [r, s * 4.6, g + 3.7], [r, -s * 4.6, g + 3.7]);
   L.mat('metal', [190, 192, 194]);
   const x = r + s * 0.08;
@@ -232,10 +236,10 @@ function oculusFar(L) {
             return [u, s * v, y];
           },
           c = [q(C[i], k), q(C[i + 1], k), q(C[i + 1], k + 1), q(C[i], k + 1)];
-        L.mat('trim', [196, 198, 200], { flood: 0.9 });
+        L.mat('cable', [205, 206, 205], { flood: 0.34 });
         s < 0 ? L.quad(...c) : L.quad(c[1], c[0], c[3], c[2]);
       }
-  L.mat('trim', WHITE, { flood: 0.5, tint: 'cool' });
+  white(L, 0.16);
   const N = 60;
   for (let i = 0; i < N; i++) {
     const u = -END + (2 * END * i) / (N - 1),
@@ -267,8 +271,8 @@ function chapelKit(L) {
   K.ground = (u, v) => Terrain.at(CHAPEL[0] + u * c - v * s, CHAPEL[1] + u * s + v * c) - CHAPEL_FLOOR;
   return K;
 }
-const SCHIST = [124, 106, 84],
-  BROWN = [146, 98, 70],
+const SCHIST = [138, 117, 92],
+  BROWN = [138, 108, 85],
   CREAM = [232, 226, 212],
   PANE = [66, 55, 38];
 const schist = (K) => K.mat('stone', SCHIST, { flood: 0.12 }),
@@ -298,7 +302,7 @@ function sashWall(K, a, b, y0, y1, list) {
         h = o.kind === 'round' ? Math.sqrt(Math.max(0, rise * rise - x * x)) : rise * 0.8;
       K.beam(at(o.c + x, o.y0, 0.24), at(o.c + x, o.y1 - rise + h, 0.24), 0.03);
     }
-    const m = Math.max(2, Math.round((o.y1 - rise - o.y0) / 0.5));
+    const m = Math.max(2, Math.round((o.y1 - rise - o.y0) / 0.62));
     for (let i = 0; i <= m; i++) {
       const y = o.y0 + ((o.y1 - rise - o.y0) * i) / m;
       K.beam(at(o.c - o.w / 2, y, 0.24), at(o.c + o.w / 2, y, 0.24), i === m >> 1 || !i ? 0.06 : 0.03);
@@ -379,11 +383,11 @@ function portico(K, A) {
     P = 10.3,
     top = 9.4,
     mid = -(A + F) / 2;
-  brown(K, 0.25);
+  brown(K, 0.15);
   K.box(mid, 0, F - A, 2 * P + 0.2, -1, 0.55);
   // four tall columns, with scrolls at the top
   for (const b of [-9.2, -3.2, 3.2, 9.2]) {
-    brown(K, 0.35);
+    brown(K, 0.22);
     K.column(-F + 0.85, b, 0.56, 0.55, top, 16);
     for (const s of [-1, 1]) K.rod([-F + 0.1, b + s * 0.62, top - 0.55], [-F + 1.6, b + s * 0.62, top - 0.55], 0.25, 8);
     K.box(-A - 0.14, b, 0.28, 0.9, 0.55, top);
@@ -576,7 +580,7 @@ function yard(K) {
       const p = [a + (rnd() - 0.5) * 0.35, b + (rnd() - 0.5) * 0.3],
         k = rnd(),
         s = rnd();
-      if (k < 0.36 || !inPoly(Y, ...p) || near(p, edge) < 1.8 || way(p) < 2.1) continue;
+      if (k < 0.4 || !inPoly(Y, ...p) || near(p, edge) < 1.8 || way(p) < 2.1) continue;
       if (p[0] > -24 && p[0] < 26 && Math.abs(p[1]) < 13.6) continue;
       if (big.some((m) => Math.hypot(p[0] - m[0], p[1] - m[1]) < 3)) continue;
       const w = 0.5 + s * 0.32,
@@ -587,7 +591,7 @@ function yard(K) {
         dx = -Math.sin(t) * q,
         dy = Math.cos(t) * q;
       K.mat('stone', tones[(k * 97) % 6 | 0]);
-      K.slab([p[0] - dx, p[1] - dy], [p[0] + dx, p[1] + dy], 0.11, k > 0.75 ? [[0, g - 0.2], [w, g - 0.2], [w, g + h]  , [0, g + h]] : [[0, g - 0.2], [w, g - 0.2], [w, g + h * 0.82], [w * 0.78, g + h * 0.86], [w * 0.5, g + h], [w * 0.22, g + h * 0.86], [0, g + h * 0.82]]);
+      K.slab([p[0] - dx, p[1] - dy], [p[0] + dx, p[1] + dy], 0.11, k > 0.75 ? [[0, g - 0.2], [w, g - 0.2], [w, g + h], [0, g + h]] : [[0, g - 0.2], [w, g - 0.2], [w, g + h * 0.84], [w / 2, g + h], [0, g + h * 0.84]]);
     }
   for (const [a, b, urnTop] of big) {
     const g = K.ground(a, b);

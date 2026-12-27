@@ -17,7 +17,7 @@ const inPoly = (r, x, y) => {
 const cleared = (x, n) => {
   for (const d of LANDMARKS.values()) {
     if (Math.abs(x - d.at[0]) > 900 || Math.abs(n - d.at[1]) > 900) continue;
-    for (const c of d.clear || []) if (inPoly(c, x, n)) return d;
+    for (const c of d.clear || []) if (inPoly(c.poly || c, x, n)) return { open: d.open || c.open };
   }
   return null;
 };
@@ -539,7 +539,7 @@ function groundAddon(def) {
 const tileKit = (ox, oy, q) => new Kit({ at: [ox, oy], yaw: 0, ground: 0, q }, false);
 const markGround = (d) => {
   if (typeof d.ground === 'number') return d.ground;
-  const P = d.clear?.[0] || [d.at],
+  const P = d.clear?.[0]?.poly || d.clear?.[0] || [d.at],
     g = [d.at, ...P].map((p) => Terrain.at(p[0], p[1])),
     lo = Math.min(...g),
     hi = Math.max(...g);

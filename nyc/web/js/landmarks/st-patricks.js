@@ -18,15 +18,19 @@ const F0 = 1.1, // church floor and terrace
   TXV = 22.6,
   AP = 86.4, // centre of the apse
   BRONZE = [104, 74, 44],
-  GLASS = [
-    [24, 34, 92],
-    [20, 52, 98],
-    [92, 18, 26],
-    [70, 22, 84],
-    [96, 60, 18],
-    [16, 66, 58],
-    [34, 22, 88],
-    [86, 30, 52],
+  FIELD = [
+    [16, 25, 62],
+    [18, 36, 62],
+    [26, 20, 60],
+    [15, 30, 56],
+  ],
+  JEWEL = [
+    [68, 17, 22],
+    [70, 48, 20],
+    [18, 48, 40],
+    [50, 21, 58],
+    [24, 50, 74],
+    [66, 28, 30],
   ];
 
 // a wall frame from a to b, seen from outside with a on the left. p(along, y, outwards) gives a point in space
@@ -70,19 +74,28 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 function gothic(L) {
   let zone = 0.14, // how strongly this part is floodlit
     pick = 3;
+  // faces are drawn from one side only: turn them to look along d
+  const turn = (p, d) => {
+    const m = p.length > 3 ? 3 : 2,
+      n = cross(add(p[1], p[0], -1), add(p[m], p[0], -1)),
+      k = cross(add(p[2], p[0], -1), add(p[m], p[1], -1));
+    return (m === 3 ? k : n)[0] * d[0] + (m === 3 ? k : n)[1] * d[1] + (m === 3 ? k : n)[2] * d[2] < 0 ? p.slice().reverse() : p;
+  };
   const G = {
+    quad: (a, b, c, d, to) => L.quad(...turn([a, b, c, d], to)),
+    tri: (a, b, c, to) => L.tri(...turn([a, b, c], to)),
     zone(z) {
       zone = z;
       return G;
     },
     // marble: hi for ribs and carving, mid for walls, lo for recesses, dark for openings
-    hi: () => L.mat('stone', [226, 221, 210], { flood: Math.min(1, zone * 1.25) }),
+    hi: () => L.mat('stone', [226, 221, 210], { flood: Math.min(1, zone * 1.4) }),
     mid: () => L.mat('stone', [203, 198, 187], { flood: zone }),
-    lo: () => L.mat('stone', [142, 138, 131], { flood: zone * 0.5 }),
+    lo: () => L.mat('stone', [142, 138, 131], { flood: zone * 0.35 }),
     dark: () => L.mat('stone', [44, 44, 48]),
     slate: () => L.mat('slate', [92, 96, 100], { seed: 52 }),
     // pointed opening from its springing line
-    arch: (c, w, y0, spring, n = 8) => L.opening(c, w, y0, spring + w * 0.87, 'pointed', n),
+    arch: (c, w, y0, spring, n = 6) => L.opening(c, w, y0, spring + w * 0.87, 'pointed', n),
     wall(f, y0, y1, holes = [], depth = 0.7, outline) {
       G.mid();
       L.slab(
@@ -99,12 +112,12 @@ function gothic(L) {
         { back: false },
       );
     },
-    plate(f, out, outline, holes = [], depth = 0) {
+    plate(f, out, outline, holes = [], depth = 0, back = false) {
       const [a, b] = f.off(out);
-      L.slab(a, b, depth, outline, holes, { back: false });
+      L.slab(a, b, depth, outline, holes, { back });
     },
     // moulding round an arch
-    hood(f, c, w, y0, spring, t, out, depth = out, n = 8) {
+    hood(f, c, w, y0, spring, t, out, depth = out, n = 6) {
       const o = G.arch(c, w + 2 * t, y0, spring, n),
         i = G.arch(c, w, y0, spring, n);
       // up the right side and over, then back along the inner edge
@@ -118,7 +131,7 @@ function gothic(L) {
       L.quad(q(-ext, y, 0), q(e, y, 0), q(e, y, out), q(-ext, y, out));
     },
     // pierced parapet
-    parapet(f, y, h, out = 0.1) {
+    parapet(f, y, h, out = 0.1, both = false) {
       const n = Math.max(2, Math.round(f.l / 0.95)),
         k = f.l / n,
         holes = [];
@@ -144,6 +157,8 @@ function gothic(L) {
           [0, y + h],
         ],
         holes,
+        0,
+        both,
       );
       G.band(f, y + h, 0.16, out + 0.12, 0);
     },
@@ -156,22 +171,20 @@ function gothic(L) {
         m = add(p, o, 0.35 * h),
         l = add(m, s, 0.42 * h),
         r = add(m, s, -0.42 * h);
-      L.tri(a, l, t).tri(a, t, r).tri(b, t, l).tri(b, r, t);
+      G.tri(a, l, t, s);
+      G.tri(a, t, r, s.map((q) => -q));
+      if (h < 0.24) return;
+      G.tri(b, t, l, add(e, s, 0.5));
+      G.tri(b, r, t, add(e, s, -0.5));
     },
     finial(p, h) {
-      const [u, v, y] = p;
-      L.lathe(
-        u,
-        v,
-        [
-          [y - h * 0.3, h * 0.08],
-          [y + h * 0.15, h * 0.34],
-          [y + h * 0.4, h * 0.12],
-          [y + h, 0],
-        ],
-        4,
-        { smooth: false },
-      );
+      const [u, v, y] = p,
+        R = L.ring(u, v, h * 0.32, 4);
+      for (let i = 0; i < 4; i++) {
+        const a = [...R[i], y + h * 0.2],
+          b = [...R[(i + 1) % 4], y + h * 0.2];
+        L.tri(a, b, [u, v, y + h]).tri(b, a, [u, v, y - h * 0.4]);
+      }
     },
     cross(p, h, f) {
       const [u, v, y] = p,
@@ -216,20 +229,26 @@ function gothic(L) {
       }
       G.finial([u, v, y1 - w * 0.25], w * 0.75);
     },
-    // coloured panes behind an opening
+    // stained glass behind an opening: each light has a blue field with a column of jewel-coloured medallions
     panes(f, c, w, y0, y1, nx, ny, out = -0.55) {
       const X = w / nx,
         Y = (y1 - y0) / ny;
-      for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++) {
-          // mostly blues, with reds, golds and greens among them
+      for (let i = 0; i < nx; i++) {
+        const s = c - w / 2 + X * i,
+          m = s + X / 2;
+        L.mat('glow', FIELD[(pick = (pick * 37 + 11) % 251) % 4]);
+        L.quad(f.p(s, y0, out), f.p(s + X, y0, out), f.p(s + X, y1, out), f.p(s, y1, out));
+        for (let j = 0; j < ny; j++) {
+          const h = y0 + Y * (j + 0.5),
+            gem = (q, x, y) => L.quad(f.p(m, q - y, out + 0.05), f.p(m + x, q, out + 0.05), f.p(m, q + y, out + 0.05), f.p(m - x, q, out + 0.05));
           pick = (pick * 37 + i * 11 + j * 7 + 5) % 251;
-          const k = pick % 11;
-          L.mat('glow', GLASS[k < 8 ? k : k % 2]);
-          const s = c - w / 2 + X * i,
-            h = y0 + Y * j;
-          L.quad(f.p(s, h, out), f.p(s + X, h, out), f.p(s + X, h + Y, out), f.p(s, h + Y, out));
+          L.mat('glow', JEWEL[pick % 6]);
+          gem(h, X * 0.44, Y * 0.34);
+          if (!j) continue;
+          L.mat('glow', JEWEL[(pick + 2) % 6]);
+          gem(h - Y / 2, X * 0.3, Y * 0.14);
         }
+      }
     },
     foil: (c, y, r, n = 12, k = 0.72, ph = 0) =>
       Array.from({ length: n }, (_, i) => {
@@ -253,7 +272,7 @@ function gothic(L) {
     window(f, c, w, y0, y1, lights, rows, o = {}) {
       const spring = y1 - w * 0.87;
       if (o.dark) {
-        L.mat('glow', [58, 38, 18]);
+        L.mat('glow', [42, 29, 16]);
         G.plate(f, -0.6, G.arch(c, w + 0.1, y0, spring, 4));
         // louvres
         G.lo();
@@ -361,13 +380,13 @@ function gothic(L) {
         const wk = w + 2 * t * k,
           out = 0.25 + ((proj - 0.25) * (k + 0.5)) / n;
         k % 2 ? G.mid() : G.hi();
-        G.hood(f, c, wk, F0, spring, t, out, proj / n + 0.1);
+        G.hood(f, c, wk, F0, spring, t, out, proj / n + 0.1, 8);
         G.hi();
         for (const s of [-1, 1]) L.rod(f.p(c + s * (wk / 2 + t * 0.85), F0, out + 0.1), f.p(c + s * (wk / 2 + t * 0.85), spring, out + 0.1), 0.1, 5);
       }
       // the gabled front
       G.mid();
-      const hole = G.arch(c, W, F0 + 0.02, spring);
+      const hole = G.arch(c, W, F0 + 0.02, spring, 8);
       G.plate(
         f,
         proj,
@@ -382,7 +401,7 @@ function gothic(L) {
         proj,
       );
       G.hi();
-      G.hood(f, c, W, F0 + 0.02, spring, 0.16, proj + 0.12, 0.12);
+      G.hood(f, c, W, F0 + 0.02, spring, 0.16, proj + 0.12, 0.12, 8);
       G.coping(f, c, half + 0.1, gy, gable, proj, o.big ? 8 : 5, 0.18, o.big ? 0.5 : 0.36);
       G.lo();
       const mid = apex + (gable - apex) * 0.32;
@@ -399,11 +418,11 @@ function gothic(L) {
         u,
         v,
         [
-          [y, h * 0.17],
-          [y + h * 0.55, h * 0.14],
-          [y + h * 0.78, h * 0.17],
-          [y + h * 0.85, h * 0.06],
-          [y + h * 0.92, h * 0.09],
+          [y, h * 0.16],
+          [y + h * 0.5, h * 0.12],
+          [y + h * 0.72, h * 0.155],
+          [y + h * 0.81, h * 0.05],
+          [y + h * 0.9, h * 0.085],
           [y + h, 0.01],
         ],
         5,
@@ -411,11 +430,19 @@ function gothic(L) {
     },
     roof(a, b, c, d) {
       G.slate();
-      L.quad(a, b, c, d);
+      G.quad(a, b, c, d, [0, 0, 1]);
     },
+    // a row of leaves along the ridge
     cresting(a, b, y) {
-      L.mat('bars', [70, 84, 80], { base: y });
-      L.quad([...a, y], [...b, y], [...b, y + 1], [...a, y + 1]);
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        n = Math.round(l / 1.25);
+      L.mat('metal', [92, 104, 98]);
+      L.beam([...a, y], [...b, y], 0.14);
+      for (let i = 0; i < n; i++) {
+        const q = (t, h) => [a[0] + ((b[0] - a[0]) * (i + t)) / n, a[1] + ((b[1] - a[1]) * (i + t)) / n, y + h],
+          p = [q(0.18, 0.1), q(0.82, 0.1), q(0.5, 0.95)];
+        L.tri(...p).tri(p[1], p[0], p[2]);
+      }
     },
   };
   return G;
@@ -432,7 +459,7 @@ function tower(L, G, s) {
     const c = f.l / 2,
       low = i === 2 ? LEAN - 1 : i === inner ? 30 : F0;
     const holes = [];
-    G.zone(i === 0 ? 0.4 : i === outer ? 0.26 : 0.2);
+    G.zone(i === 0 ? 0.2 : 0.14);
     if (i === 0) G.portal(f, c, 2.5, 5.2, 13, 1.55, { orders: 3, t: 0.34, side: 0.35 });
     if (i === outer) holes.push(G.window(f, c, 3.2, 4.4, 12, 3, 4));
     if (i === 0 || i === outer) {
@@ -454,7 +481,7 @@ function tower(L, G, s) {
     G.hi();
     if (low < 28) G.band(f, 28.2, 0.4, 0.32);
     G.band(f, 40.9, 0.6, 0.45);
-    G.parapet(f, TTOP, 1.25, 0.32);
+    G.parapet(f, TTOP, 1.25, 0.32, true);
     // angle buttresses
     for (const q of [0.75, f.l - 0.75]) {
       const near = i === 0 || i === outer;
@@ -479,7 +506,7 @@ function tower(L, G, s) {
   L.flat(L.rect(u, v, TH * 2, TH * 2), TTOP, 'same');
 
   // corner pinnacles and the little flying struts behind them
-  G.zone(0.42);
+  G.zone(0.24);
   const R = 4.05;
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
@@ -524,7 +551,7 @@ function spire(L, G, u, v) {
       return [u + Math.cos(t) * r, v + Math.sin(t) * r, y];
     },
     lv = [y0, 62.6, 67.6, 72.2, 76.6, 80.7, 84.5, 88, y1];
-  G.zone(0.46);
+  G.zone(0.27);
   const outer = [
       [-1, 0],
       [1, 0],
@@ -560,7 +587,10 @@ function spire(L, G, u, v) {
       const q = ([s, t]) => mix(mix(A, B, (s + 1) / 2), mix(D, C, (s + 1) / 2), t);
       for (let i = 0; i < 7; i++) {
         const n = (i + 1) % 7;
-        L.quad(q(outer[i]), q(outer[n]), q(inner[n]), q(inner[i]));
+        const p = [q(outer[i]), q(outer[n]), q(inner[n]), q(inner[i])];
+        L.quad(...p);
+        // the far side shows through the openings
+        L.quad(...p.reverse());
       }
       // a mullion up the middle of the lower, wider panels
       if (j < 4) {
@@ -650,7 +680,7 @@ function centre(L, G) {
     c = h,
     ry = 27,
     r = 3.97;
-  G.zone(0.4);
+  G.zone(0.2);
   const ring = (q, n = 32) => Array.from({ length: n }, (_, i) => [c + Math.cos((i / n) * 6.28319) * q, ry + Math.sin((i / n) * 6.28319) * q]);
   G.wall(f, 0, 0, [ring(r)], 0.7, [
     [0, F0],
@@ -660,6 +690,16 @@ function centre(L, G) {
     [0, 33.6],
   ]);
   G.portal(f, c, 3.7, 6.1, 17.2, 2.7, { orders: 5, t: 0.42, side: 0.5, big: 1, lintel: 0.1 });
+
+  for (const s of [-1, 1])
+    for (const q of [5.75, 7.05]) {
+      G.blind(f, c + s * q, 0.86, 8.6, 16.2);
+      G.blind(f, c + s * q, 0.86, 2.6, 7.6);
+      G.hi();
+      G.hood(f, c + s * q, 0.86, 8.6, 15.45, 0.1, 0.18, 0.18, 4);
+      G.hood(f, c + s * q, 0.86, 2.6, 6.85, 0.1, 0.18, 0.18, 4);
+    }
+  G.band(f, 8, 0.25, 0.22, 0);
 
   // saints' gallery
   G.hi();
@@ -673,7 +713,7 @@ function centre(L, G) {
     G.hi();
     G.hood(f, s, k * 0.72, 17.75, 20.9 - k * 0.72 * 0.87, 0.1, 0.24, 0.2, 4);
     const [a, b] = f.p(s, 0, 0.22);
-    G.saint(a, b, 17.9, 1.9);
+    G.saint(a, b, 17.85, 1.95);
   }
   G.parapet(f, 21.7, 0.95, 0.42);
 
@@ -684,13 +724,13 @@ function centre(L, G) {
     for (let i = 0; i < seg; i++) {
       const g = (a, q) => f.p(c + Math.cos((a / seg) * 6.28319 + 0.13) * q, ry + Math.sin((a / seg) * 6.28319 + 0.13) * q, -0.5);
       const pal = [
-        [4, 4],
-        [0, 2],
-        [3, 0],
-        [1, 2],
+        [JEWEL[1], JEWEL[1]],
+        [FIELD[0], JEWEL[0]],
+        [JEWEL[3], FIELD[1]],
+        [JEWEL[4], JEWEL[0]],
       ][j];
-      L.mat('glow', GLASS[pal[(i >> 1) % 2]].map((q) => q * (j === 3 && i % 2 ? 1.12 : 1)));
-      L.quad(g(i, rs[j]), g(i + 1, rs[j]), g(i + 1, rs[j + 1]), g(i, rs[j + 1]));
+      L.mat('glow', pal[(i >> 1) % 2].map((q) => q * (j === 3 && i % 2 ? 1.12 : 1)));
+      L.quad(g(i, rs[j]), g(i, rs[j + 1]), g(i + 1, rs[j + 1]), g(i + 1, rs[j]));
     }
   const holes = [G.foil(c, ry, 0.78, 16, 0.78)];
   for (let i = 0; i < 12; i++) {
@@ -774,7 +814,7 @@ function aisle(L, G, f, w, ends = [0]) {
 }
 
 function body(L, G) {
-  G.zone(0.13);
+  G.zone(0.07);
   const run = (a, b, n, fn) => {
     for (let i = 0; i < n; i++) fn(a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, i);
   };
@@ -793,9 +833,10 @@ function body(L, G) {
     G.roof([TX1, s * 22, AISLE + 0.1], [73.9, s * 22, AISLE + 0.1], [73.9, s * CV, LEAN], [TX1, s * CV, LEAN]);
     G.mid();
     // ends of the lean-to roofs
-    L.tri([73.9, s * 22, AISLE], [73.9, s * CV, AISLE], [73.9, s * CV, LEAN]);
-    L.tri([94.6, s * 18, AISLE], [94.6, s * CV, AISLE], [94.6, s * CV, LEAN]);
-    L.quad([73.9, s * 22.2, F0], [73.9, s * 18, F0], [73.9, s * 18, AISLE + 1], [73.9, s * 22.2, AISLE + 1]);
+    const E = [1, 0, 0];
+    G.tri([73.9, s * 22, AISLE], [73.9, s * CV, AISLE], [73.9, s * CV, LEAN], E);
+    G.tri([94.6, s * 18, AISLE], [94.6, s * CV, AISLE], [94.6, s * CV, LEAN], E);
+    G.quad([73.9, s * 22.2, F0], [73.9, s * 18, F0], [73.9, s * 18, AISLE + 1], [73.9, s * 22.2, AISLE + 1], E);
     // main roof
     G.roof([T0, s * (CV - 0.3), EAVE], [AP, s * (CV - 0.3), EAVE], [AP, 0, RIDGE], [T0 - 6.5, 0, RIDGE]);
     G.roof([T0 - 7.4, s * (CV - 0.3), EAVE], [T0, s * (CV - 0.3), EAVE], [T0, 0, RIDGE], [T0 - 7.4, 0, RIDGE]);
@@ -814,8 +855,8 @@ function body(L, G) {
     G.cresting([mid, s * 0.5], [mid, s * (V - 0.6)], RIDGE);
     // low part on the nave side
     aisle(L, G, flank(s, 42.8, TX0 - 1, TXV - 0.4), 1.5, []);
-    G.zone(0.13).mid();
-    L.quad([42.8, s * AV, F0], [42.8, s * 22.2, F0], [42.8, s * 22.2, AISLE + 1], [42.8, s * AV, AISLE + 1]);
+    G.zone(0.07).mid();
+    G.quad([42.8, s * AV, F0], [42.8, s * 22.2, F0], [42.8, s * 22.2, AISLE + 1], [42.8, s * AV, AISLE + 1], [-1, 0, 0]);
     G.roof([42.8, s * 22.1, AISLE], [42.8, s * CV, AISLE], [TX0, s * CV, LEAN], [TX0, s * 22.1, LEAN]);
 
     transept(L, G, s);
@@ -825,12 +866,12 @@ function body(L, G) {
     const t = -Math.PI / 2 + (i * Math.PI) / 5;
     return [AP + Math.cos(t) * CV, Math.sin(t) * CV];
   });
-  G.zone(0.13);
+  G.zone(0.07);
   for (let i = 0; i < 5; i++) {
     clerestory(L, G, frame(A[i], A[i + 1]), 2.8, 3, i ? [0] : []);
     const q = (p, k) => [AP + (p[0] - AP) * k, p[1] * k];
     G.slate();
-    L.tri([...q(A[i], 0.96), EAVE], [...q(A[i + 1], 0.96), EAVE], [AP, 0, RIDGE]);
+    G.tri([...q(A[i], 0.96), EAVE], [...q(A[i + 1], 0.96), EAVE], [AP, 0, RIDGE], [0, 0, 1]);
     G.roof([...q(A[i], 1.6), AISLE + 0.4], [...q(A[i + 1], 1.6), AISLE + 0.4], [...A[i + 1], LEAN], [...A[i], LEAN]);
   }
   G.cresting([9.8, 0], [AP, 0], RIDGE);
@@ -882,7 +923,7 @@ function body(L, G) {
       [96, lv],
     ],
     top = 17;
-  G.zone(0.17);
+  G.zone(0.08);
   for (let i = 0; i + 1 < lady.length; i++) {
     const f = frame(lady[i], lady[i + 1]),
       end = i === 0 || i === lady.length - 2;
@@ -902,7 +943,7 @@ function body(L, G) {
     G.slate();
     const q = ([a, b]) => [Math.max(a - 0.3 * (a > 114 ? 1 : 0), 94), b * 0.95, top + 0.1],
       rg = ([a]) => [Math.min(a, 112), 0, 24.6];
-    L.quad(q(lady[i]), q(lady[i + 1]), rg(lady[i + 1]), rg(lady[i]));
+    G.quad(q(lady[i]), q(lady[i + 1]), rg(lady[i + 1]), rg(lady[i]), [0, 0, 1]);
   }
   G.cresting([95, 0], [112, 0], 24.6);
 
@@ -933,7 +974,7 @@ function body(L, G) {
 function transept(L, G, s) {
   const f = flank(s, TX0, TX1, TXV),
     c = f.l / 2;
-  G.zone(0.26);
+  G.zone(0.14);
   const spring = 22.4,
     w = 8.4,
     hole = G.arch(c, w, 15.4, spring, 12);
@@ -1016,15 +1057,15 @@ function site(L, G) {
   L.stairs([-6.4, 0], [-3.6, 0], 34, 0, F0, 7);
   L.mat('concrete', [158, 154, 146]);
   for (const s of [-1, 1]) L.box(-5, s * 18.4, 3.4, 1.9, -0.6, F0 + 0.15);
-  // railings on the side terraces
-  L.mat('bars', [34, 36, 38], { base: F0 });
+  // clipped hedges along the side terraces
+  L.mat('trim', [58, 74, 44], { flood: 0.06 });
   for (const s of [-1, 1])
     for (const [a, b, v] of [
-      [-3.4, 42.4, 20.2],
-      [74.4, 95.8, 20.2],
+      [-1.5, 41.6, 19.9],
+      [75.4, 94.8, 19.9],
     ]) {
       if (s > 0 && a > 0) continue; // the sacristy stands here
-      L.quad([a, s * v, F0], [b, s * v, F0], [b, s * v, F0 + 1], [a, s * v, F0 + 1]);
+      L.box((a + b) / 2, s * v, b - a, 0.7, F0, F0 + 0.85);
     }
   // lanterns at the head of the steps
   for (const s of [-1, 1]) {
@@ -1073,8 +1114,8 @@ landmark({
   far(L) {
     const st = (f, k = 1) => L.mat('stone', [212 * k, 207 * k, 196 * k], { flood: f }),
       slate = () => L.mat('slate', [92, 96, 100], { seed: 52 }),
-      glass = () => L.mat('glow', [52, 30, 62]);
-    st(0.13);
+      glass = () => L.mat('glow', [34, 28, 54]);
+    st(0.07);
     L.prism(
       [
         [9, -AV],
@@ -1102,8 +1143,14 @@ landmark({
     L.prism(L.rect(106, 0, 21, 9.8), 0, 18, { roof: false });
     slate();
     for (const s of [-1, 1]) {
-      L.quad([9, s * AV, AISLE], [95, s * AV, AISLE], [95, s * CV, LEAN], [9, s * CV, LEAN]);
-      L.quad([42.8, s * 22, AISLE], [73.9, s * 22, AISLE], [73.9, s * CV, LEAN], [42.8, s * CV, LEAN]);
+      for (const [a, b, v] of [
+        [9, 95, AV],
+        [42.8, 73.9, 22],
+      ]) {
+        const f = flank(s, a, b, v),
+          g = flank(s, a, b, CV);
+        L.quad(f.p(0, AISLE), f.p(f.l, AISLE), g.p(g.l, LEAN), g.p(0, LEAN));
+      }
     }
     L.gable(47.5, 0, 77, 15.8, EAVE, RIDGE);
     L.gable(54.4, 0, TXV * 2 - 0.6, 15.8, EAVE, RIDGE, Math.PI / 2);
@@ -1136,15 +1183,15 @@ landmark({
       );
     };
     const mid = frame([1.7, 8], [1.7, -8]);
-    front(mid, 33.6, 48, 0.4);
+    front(mid, 33.6, 48, 0.21);
     glass();
     L.slab(...mid.off(0.1), 0, Array.from({ length: 16 }, (_, i) => [8 + Math.cos(i * 0.3927) * 3.9, 27 + Math.sin(i * 0.3927) * 3.9]), [], { back: false });
     for (const s of [-1, 1]) {
       const f = flank(s, TX0, TX1, TXV);
-      front(f, 30, 46, 0.26);
+      front(f, 30, 46, 0.14);
       glass();
       L.slab(...f.off(0.1), 0, L.opening(8.2, 7.6, 15.4, 29.6, 'pointed', 6), [], { back: false });
-      st(0.26);
+      st(0.14);
       for (const u of [TX0, TX1]) L.lathe(u, s * TXV, [[0, 1.6], [34, 1.5], [44, 0]], 4, { smooth: false, arc: [0.785, 7.068] });
       // clerestory and aisle windows
       glass();
@@ -1159,15 +1206,15 @@ landmark({
           L.quad(q.p(0, 19.6), q.p(q.l, 19.6), q.p(q.l, 27), q.p(0, 27));
         }
       }
-      st(0.13);
+      st(0.07);
       for (let i = 0; i < 5; i++) L.lathe(15.8 + i * 6.05, s * (CV + 0.4), [[EAVE, 0.55], [36.4, 0]], 4, { smooth: false });
       // tower
       const u = TU,
         v = s * TV;
-      st(0.36);
+      st(0.2);
       L.prism(L.rect(u, v, 10.6, 10.6), 0, 27.6, { roof: 'same' });
       L.prism(L.rect(u, v, 9.6, 9.6), 27.6, TTOP + 1, { roof: 'same' });
-      st(0.42);
+      st(0.26);
       L.prism(L.ring(u, v, 4.1, 8, Math.PI / 8), TTOP, OTOP, { roof: 'same' });
       L.lathe(u, v, [[OTOP, 3.8], [97.8, 0.3], [100.4, 0.05]], 8, { smooth: false, arc: [0.3927, 6.6759] });
       for (const a of [-1, 1])
@@ -1176,7 +1223,7 @@ landmark({
         const t = (k * Math.PI) / 4 + Math.PI / 8;
         L.lathe(u + Math.cos(t) * 4.2, v + Math.sin(t) * 4.2, [[53, 0.5], [61, 0]], 4, { smooth: false });
       }
-      st(0.1, 0.34);
+      st(0.04, 0.4);
       for (const [r, y0, y1, w] of [
         [5.35, 16.4, 26.4, 3.4],
         [4.85, 30.6, 39, 3.2],

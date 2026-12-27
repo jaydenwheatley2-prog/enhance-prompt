@@ -4,9 +4,9 @@
 // terminal proper stands inside it.
 const STONE = [200, 188, 166],
   GRANITE = [160, 146, 132],
-  COPPER = [104, 150, 130],
+  COPPER = [132, 160, 144],
   BRONZE = [74, 60, 42],
-  CONCRETE = [182, 176, 164],
+  CONCRETE = [190, 184, 171],
   DARK = [30, 31, 33];
 // centre lines of the two viaduct branches as the map has them: [u, v, deck height]
 const WEST = [
@@ -104,7 +104,15 @@ function fin(L, F, s, w, out, y0, y1) {
   L.quad([...F(a, 0), y0], [...F(a, -out), y0], [...F(a, -out), y1], [...F(a, 0), y1]);
   L.quad([...F(b, -out), y0], [...F(b, 0), y0], [...F(b, 0), y1], [...F(b, -out), y1]);
 }
-const warm = (k) => [Math.round(112 * k), Math.round(80 * k), Math.round(45 * k)];
+const warm = (k) => [Math.round(94 * k), Math.round(69 * k), Math.round(40 * k)];
+// a lit pane at street level: dim at the foot, brightest at eye height, a line of lamps near the top
+function pane(L, F, s0, s1, d, y0, y1, k) {
+  const h = y1 - y0;
+  for (const [a, b, q] of [[0, 0.28, 0.42], [0.28, 0.5, 0.7], [0.5, 0.8, 0.95], [0.8, 0.88, 1.7], [0.88, 1, 0.55]]) {
+    L.mat('glow', warm(k * q));
+    panel(L, F, s0, s1, d, y0 + h * a, y0 + h * b);
+  }
+}
 // tall lit window: panes of slightly different brightness behind bronze bars. arch: a round head
 function litWindow(L, F, c, w, y0, y1, d, nx, dy, arch, id = 0) {
   const h = w / 2,
@@ -214,9 +222,13 @@ function streetFloor(L) {
     op.forEach((o, i) => {
       const h = o.w / 2,
         G = line(F(0, 0.4), F(F.l, 0.4)),
-        k = o.door ? 1.35 : 0.95 + 0.5 * hash(i * 5.1 + n);
-      L.mat('glow', o.door ? [148, 108, 60] : hash(i + n) < 0.3 ? [Math.round(96 * k), Math.round(92 * k), Math.round(84 * k)] : warm(k));
-      panel(L, F, o.c - h, o.c + h, 0.42, o.y0, o.y1);
+        k = 0.95 + 0.5 * hash(i * 5.1 + n);
+      if (!o.door && o.y0 > 0.5) {
+        L.facade('brick', [70, 62, 54], { shop: true, seed: 100 + ((i * 37 + n) % 120) });
+        L.B.base = 0;
+        L.B.top = 30;
+        panel(L, F, o.c - h, o.c + h, 0.42, o.y0, o.y1);
+      } else pane(L, F, o.c - h, o.c + h, 0.42, o.y0, o.y1, o.door ? 0.95 : k * 0.72);
       L.mat('metal', o.door ? [142, 110, 60] : BRONZE);
       const m = o.door ? 4 : 3;
       for (let j = 0; j <= m; j++) fin(L, G, Math.min(o.c + h - 0.05, Math.max(o.c - h + 0.05, o.c - h + (o.w * j) / m)), o.door ? 0.16 : 0.09, 0.1, o.y0, o.y1);
@@ -328,7 +340,7 @@ function wingWall(L, a, b, n, flood, id) {
 // end of the main concourse: three tall arched windows between pairs of pilasters
 function concourseEnd(L, a, b, id) {
   const F = line(a, b),
-    fl = 0.25,
+    fl = 0.14,
     w = 8.4,
     cs = [-12.3, 0, 12.3].map((c) => F.l / 2 + c),
     y0 = 9.4,
@@ -353,14 +365,14 @@ function concourseEnd(L, a, b, id) {
 }
 function headhouse(L) {
   // lower blocks at the four corners
-  wingWall(L, [-H, VW], [-P, VW], 3, 0.3, 11);
-  wingWall(L, [P, VW], [H, VW], 3, 0.3, 17);
+  wingWall(L, [-H, VW], [-P, VW], 3, 0.14, 11);
+  wingWall(L, [P, VW], [H, VW], 3, 0.14, 17);
   wingWall(L, [-H, C0], [-H, VW], 5, 0.14, 23);
   wingWall(L, [-H, VN], [-H, C1], 4, 0.14, 29);
   wingWall(L, [H, VW], [H, C0], 5, 0.14, 31);
   wingWall(L, [H, C1], [H, VN], 4, 0.14, 37);
-  cornice(L, line([-H, VW], [-P, VW]), 25.2, LOW, 1.1, 0.3, 1.1, 0);
-  cornice(L, line([P, VW], [H, VW]), 25.2, LOW, 1.1, 0.3, 0, 1.1);
+  cornice(L, line([-H, VW], [-P, VW]), 25.2, LOW, 1.1, 0.14, 1.1, 0);
+  cornice(L, line([P, VW], [H, VW]), 25.2, LOW, 1.1, 0.14, 0, 1.1);
   cornice(L, line([-H, C0], [-H, VW]), 25.2, LOW, 1.1, 0.14);
   cornice(L, line([-H, VN], [-H, C1]), 25.2, LOW, 1.1, 0.14);
   cornice(L, line([H, VW], [H, C0]), 25.2, LOW, 1.1, 0.14);
@@ -444,7 +456,7 @@ const ARCH = [-16.6, 0, 16.6],
   PAIRS = [-24.9, -8.3, 8.3, 24.9];
 function pavilion(L) {
   const F = line([-P, VF], [P, VF]),
-    fl = 0.5,
+    fl = 0.27,
     S = () => L.mat('stone', STONE, { flood: fl }),
     y0 = 9.4,
     y1 = 26.9,
@@ -457,7 +469,7 @@ function pavilion(L) {
   for (const y of [5.4, 6.3, 7.2]) rail(L, F, 0, P * 2, 0.45, y, y + 0.72);
   for (const c of ARCH) {
     const g = deckY(c, -36);
-    L.mat('glow', [130, 92, 50]);
+    L.mat('glow', warm(1.1));
     panel(L, F, P + c - 2, P + c + 2, -0.47, g - 0.1, g + 2.7);
     L.mat('metal', BRONZE);
     for (const s of [-2, -1, 0, 1, 2]) fin(L, F, P + c + s, 0.16, 0.58, g - 0.1, g + 2.7);
@@ -477,10 +489,12 @@ function pavilion(L) {
     S();
     L.box(c, -33.5, 5.7, 2.7, 1.2, 7.7);
     L.box(c, -33.5, 5.95, 2.9, 7.7, 8.2);
-    for (const s of [-1.45, 1.45]) corinthian(L, c + s, -33.65, 0.86, 8.2, 27.4, fl);
+    for (const s of [-1.45, 1.45]) corinthian(L, c + s, -33.65, 0.86, 8.2, 27.4, 0.4);
     S();
     // panel and garland between the columns
+    L.mat('stone', STONE.map((k) => k * 0.8), { flood: 0.08 });
     bx(L, F, P + c - 2.95, P + c + 2.95, -0.2, 0, 8.5, 27.4);
+    S();
     L.box(c, VF - 0.3, 0.9, 0.3, 11, 23.5);
     L.ball(c, VF - 0.35, 24.5, 0.62, 8);
   }
@@ -490,7 +504,7 @@ function pavilion(L) {
   L.box(0, -33.4, P * 2 + 0.4, 2.4, 28.55, 30.1);
   L.mat('metal', BRONZE);
   const t = 'GRAND CENTRAL TERMINAL';
-  L.text(t, [-L.textWidth(t, 0.95) / 2, -34.66, 28.86], 0, 0.95, 0.07);
+  L.text(t, [-L.textWidth(t, 1.05) / 2, -34.72, 28.8], 0, 1.05, 0.1);
   cornice(L, line([-P - 0.2, -34.6], [P + 0.2, -34.6]), 30.1, HIGH + 0.2, 1.3, fl, 1.3, 1.3, 1.1);
   for (const m of [-1, 1]) {
     const a = [m * (P + 0.2), -34.6],
@@ -512,7 +526,7 @@ function pavilion(L) {
 }
 // ---------- "Glory of Commerce" and the clock: Mercury, with Hercules on the left and Minerva on the right ----------
 function group(L) {
-  const S = () => L.mat('stone', [206, 196, 176], { flood: 0.6 }),
+  const S = () => L.mat('stone', [206, 196, 176], { flood: 0.4 }),
     v = -34.1,
     limb = (a, b, r, q = r * 0.75) => (L.rod(a, b, r, 8, q), L.ball(a[0], a[1], a[2], r * 1.03, 8)),
     y = 33.4;
@@ -530,7 +544,7 @@ function group(L) {
     L.rod([m * 2.8, v - 1, y + 4], [m * 3.9, v - 0.9, y + 1.1], 0.34, 8, 0.5);
   }
   // the clock is 4 m across: stained glass lit from behind, gilt sun in the middle
-  L.mat('glow', [172, 156, 118]);
+  L.mat('glow', [146, 130, 94]);
   L.slab([0, v - 1.12], [1, v - 1.12], 0, disc(2), [], { back: false });
   L.mat('metal', [176, 132, 58], { flood: 0.4 });
   L.slab([0, v - 1.17], [1, v - 1.17], 0.03, disc(1.98), [disc(1.86)], { back: false });
@@ -640,8 +654,7 @@ function metlife(L) {
   L.flat([[-45, 158], [43, 158], [43, 165], [-45, 165]], lip - 0.02, 'same', true);
   L.flat([[-45, 160.4], [43, 160.4], [43, 165.6], [-45, 165.6]], G + 0.12, 'same');
   for (let i = 0; i <= 14; i++) L.box(-44.2 + (i * 86.4) / 14, 164.1, 1.3, 1.6, 0, lip);
-  L.mat('glow', warm(1.15));
-  L.quad([26, 160.56, G + 0.2], [-28, 160.56, G + 0.2], [-28, 160.56, lip - 1.6], [26, 160.56, lip - 1.6]);
+  pane(L, line([26, 160.56], [-28, 160.56]), 0, 54, 0, G + 0.2, lip - 1.6, 0.9);
   L.mat('metal', BRONZE);
   for (let i = 0; i <= 27; i++) L.box(-28 + i * 2, 160.64, 0.14, 0.14, G, lip - 1.6);
   L.box(-1, 160.7, 54, 0.3, G + 2.6, G + 2.85);
@@ -702,10 +715,10 @@ function metlife(L) {
   around(OCT, (a, b) => {
     const F = line(a, b),
       n = Math.round(F.l / BAY);
-    L.mat('concrete', CONCRETE.map((c) => c * 0.86));
+    L.mat('concrete', CONCRETE.map((c) => c * 0.6));
     panel(L, F, 0, F.l, 0, crown, TOP + 1.1);
     L.mat('concrete', CONCRETE);
-    for (let i = 0; i <= n; i++) fin(L, F, (i * F.l) / n, 0.36, 0.55, crown, TOP + 1.1);
+    for (let i = 0; i <= n; i++) if (F.l < 35 || Math.abs(i / n - 0.5) > 0.47) fin(L, F, (i * F.l) / n, 0.36, 0.55, crown, TOP + 1.1);
     rail(L, F, 0, F.l, 0.6, TOP + 0.5, TOP + 1.2);
     rail(L, F, 0, F.l, 0.6, crown - 0.6, crown + 0.3);
   });
@@ -715,11 +728,11 @@ function metlife(L) {
   L.mat('metal', [132, 134, 134]);
   L.box(-12, 97, 22, 14, TOP, TOP + 2.6);
   L.box(16, 97, 18, 11, TOP, TOP + 1.8);
-  sign(L, 0.24);
+  sign(L, 0.36);
 }
 function sign(L, r) {
   const t = 'METLIFE',
-    h = 5.4,
+    h = 5.8,
     w = L.textWidth(t, h);
   L.mat('trim', [240, 242, 244], { flood: 0.8, tint: 'cool' });
   L.text(t, [-w / 2, 76 - 0.75, 240.1], 0, h, r);
@@ -731,7 +744,7 @@ function farTerminal(L) {
   L.mat('stone', STONE, { flood: 0.12 });
   L.prism(L.rect(0, (VW + VN) / 2, H * 2, VN - VW), 0, LOW);
   L.prism(L.rect(0, 14, H * 2, 40), LOW, HIGH);
-  L.mat('stone', STONE, { flood: 0.4 });
+  L.mat('stone', STONE, { flood: 0.27 });
   L.prism(L.rect(0, -20, P * 2, 29), 0, 34);
   L.box(0, -34.1, 14, 2.4, 34, 38.3);
   L.box(0, -34.1, 2.4, 1.6, 38.3, 45.5);
@@ -740,7 +753,7 @@ function farTerminal(L) {
   L.flat(L.rect(0, -20, P * 2 - 2, 27), 34.05, 'same');
   L.mat('glow', warm(0.85));
   for (const c of ARCH) L.slab([c - 5, -34.6], [c + 5, -34.6], 0, L.opening(5, 9, 9.4, 26.9, 'round', 8), [], { back: false });
-  L.mat('glow', [172, 156, 118]);
+  L.mat('glow', [146, 130, 94]);
   L.slab([0, -35.4], [1, -35.4], 0, L.ring(0, 35.75, 2, 10), [], { back: false });
 }
 function farTower(L) {
@@ -761,5 +774,7 @@ function farTower(L) {
   L.flat(o, BANDS[0][0] * FLOOR + 0.6, 'same');
   L.flat(o, BANDS[1][0] * FLOOR + 0.6, 'same');
   L.prism(o, 60 * FLOOR + 0.6, TOP + 1.2, { roof: 'same' });
-  sign(L, 0.34);
+  L.mat('concrete', CONCRETE.map((c) => c * 0.6));
+  for (const v of [75.55, 118.85]) L.box(0, v, 38, 0.1, 60 * FLOOR + 1, TOP + 0.5);
+  sign(L, 0.45);
 }

@@ -43,7 +43,8 @@ landmark({
   at: [x, n],            // the origin of your local coordinates
   yaw: 1.06,             // heading of your local u axis. v points 90 degrees to its left. y is up from the ground floor
   clear: [[[x,n],...]],  // map outlines: every map building or building part centred inside one is removed. Omit to keep them all
-  open: true,            // optional: people can walk through where the cleared building stood (arches, plazas)
+  open: true,            // optional: people can walk through where the cleared buildings stood (arches, plazas).
+                         // For one outline only, write it as { poly: [[x,n],...], open: true } in `clear`
   ground: 'min',         // optional: 'min', 'max' or a number. Default is a level near the higher part of the site
   top: 23.5,             // height in metres
   range: 1200,           // optional: how far away the full model is shown, in metres (default 7 x top, 900 to 2600)
@@ -83,6 +84,36 @@ A wall seen from outside runs left to right from `a` to `b` in `L.wall` and `L.s
 `glow` is very bright (it feeds the bloom). For lit windows use dim colours such as `[90, 66, 36]`; for lamps `[255, 200, 120]`. Overlapping faces in the same plane flicker: keep 3 cm apart. Do not use `L.facade('glass')` on tiny pieces.
 
 Make it recognisable first: massing, silhouette, proportions, colour. Then the details people know it for. Then night lighting. Check from the street at 2 m, from 200 m, and in the city, both day and dusk.
+
+## Ground: `web/js/ground/ID.js`
+
+One classic script per kind of thing that belongs on many map tiles: rocks, retaining walls, steps, shores. The city is streamed in tiles of 500 m; your `tile(T)` runs in a worker once for each tile as it loads.
+
+```js
+groundAddon({
+  tile(T) {
+    const K = T.near.mat('stone', [120, 112, 104]);   // the landmark toolkit; u, v are metres east and north of the tile's corner
+    for (const e of T.streets) { ... K.box(u, v, 1, 1, T.h(u, v) - 0.3, T.h(u, v) + 1); }
+  },
+});
+```
+
+| `T` has | |
+| --- | --- |
+| `T.near`, `T.far` | two toolkits. `near` is drawn within about 300 m (2 cm steps). `far` is drawn for the whole view, 3 km (5 cm steps): big things only. Here `y` is the real height above the sea, so start from `T.h(u, v)` |
+| `T.x0`, `T.n0`, `T.size` | map position of the tile's corner; 500 |
+| `T.h(u, v)`, `T.slope(u, v, r)` | ground height; steepness as `[per metre east, per metre north]` measured over r metres |
+| `T.at(u, v)` | 0 open, 1 building, 2 water (1 outside the tile). `T.deck(u, v)`: height of a bridge deck above the ground there, or 0. `T.onRoad(u, v)`: on or beside any street or path |
+| `T.streets` | each has `p` `[[u, v, height above ground], ...]`, `k` (0 motorway, 1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 residential, 6 minor, 7 service, 8 pedestrian, 9 path, 10 cycleway, 12 rail, 13 runway, 14 taxiway), `hw` (middle to kerb), `sw` (middle to building line, 0 if no pavement), `ta`, `tb` (size of the junction at each end), `up` (raised), `nm` (name) |
+| `T.areas`, `T.in(area, u, v)` | areas `{kd, rs}`: kd 1 park, grass or cemetery, 2 wood, 3 sand, 4 sports pitch, 5 track or playground, 6 plaza, 7 car park or airport apron, 8 water, 9 pier or boardwalk; `rs` is the outline and its holes |
+| `T.buildings` | `{rings, h, mh, st, gone}`; `gone` where a landmark stands |
+| `T.block(poly)` | stop people walking through it |
+| `T.tree(u, v, size, seed)`, `T.clearTrees(u, v, r)`, `T.lamp(u, v, yaw)`, `T.car(u, v, yaw, seed)` | add or remove small things |
+| `T.rand()` | random numbers that are the same every time the tile loads. Use only these |
+
+- Budget for one tile: 6,000 triangles in `near`, 600 in `far`, and 10 ms. Most tiles should get nothing.
+- Streets and areas are cut at tile edges and each neighbour sees its own half, so nothing may depend on a whole street. Skip points outside 0..500.
+- `node tools/wtest.js` prints how long whole tiles take. Test hilly places: Washington Heights `4900,14700`, Inwood `6670,17430`, Fordham in the Bronx `8690,16880`, Riverside Park `2530,10100`, Central Park `2300,7000`, St. George `-6500,-7440` (steep), the Palisades `3200,15880`, Bay Ridge `-2360,-8330`.
 
 ## Street life: `web/js/life/ID.js`
 

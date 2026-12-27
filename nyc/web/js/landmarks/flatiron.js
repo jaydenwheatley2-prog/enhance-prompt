@@ -22,6 +22,20 @@ const LIME = [192, 183, 164],
   GOLD = [226, 170, 62],
   INK = [22, 30, 52];
 
+// seeds for which the shader draws a shop that is open and lit rather than shuttered (worked out from its hash)
+const h21 = (a, b) => {
+  const g = Math.fround, // in the same 32-bit steps as the graphics card
+    f = (x) => g(x - Math.floor(x)),
+    m = (x, y) => g(g(x) * g(y)),
+    x = f(m(a, 0.1031)),
+    y = f(m(b, 0.1031)),
+    d = g(g(m(x, g(y + g(33.33))) + m(y, g(x + g(33.33)))) + m(x, g(x + g(33.33))));
+  return f(m(g(g(x + d) + g(y + d)), g(x + d)));
+};
+const openShop = (s) => {
+  while (h21(s * 3.1, s * 7.7) > 0.75 || h21(s, s) > 0.4) s = (s % 250) + 1;
+  return s;
+};
 const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 // push a counter-clockwise polygon outwards with mitred corners
 function offset(P, d) {
@@ -86,13 +100,24 @@ function run(L, a, b, off = 0) {
         W.right(s1, y0, y1, o0, o1);
       }
     },
+    // a course of rusticated stone: its front and the one edge you can see
+    course(s0, s1, y0, y1, o) {
+      W.face(s0, s1, y0, y1, o);
+      y0 > 1.7 ? W.down(s0, s1, y0, 0, o) : W.up(s0, s1, y1, 0, o);
+    },
+    // an upright bar, open at both ends
+    post(s0, s1, y0, y1, o0, o1) {
+      W.face(s0, s1, y0, y1, o1);
+      W.left(s0, y0, y1, o0, o1);
+      W.right(s1, y0, y1, o0, o1);
+    },
     // glass with rooms behind it. n panes across, one shader floor every 3.95 m
     pane(s0, s1, y0, y1, o, n, seed) {
       L.facade('glass', GLASS, { seed });
       pane(L, P(s0, o, y0), P(s1, o, y0), P(s1, o, y1), P(s0, o, y1), 1.55 * n, 0.06, 1.55 * n - 0.06);
     },
     shop(s0, s1, y1, o, seed) {
-      L.facade('glass', [58, 50, 44], { shop: true, seed });
+      L.facade('glass', [58, 50, 44], { shop: true, seed: openShop(seed) });
       const w = s1 - s0,
         t = Math.max(1.4, w / 0.85);
       pane(L, P(s0, o, 0), P(s1, o, 0), P(s1, o, y1), P(s0, o, y1), t, t * 0.075, t * 0.925);
@@ -133,8 +158,9 @@ function pane(L, a, b, c, d, len, u0, u1) {
   B.len = len;
   B.quad(L.p(a), L.p(b), L.p(c), L.p(d), u0, u1);
 }
-// wall with a grid of windows. cols: [{ c, w }], rows: [[sill, head], ...]
-// o: wall and frame call the material; depth of the reveal; rails: glazing bars; panel: raised panels under the windows
+// wall with a grid of windows. cols: [{ c, w, n: panes across, bars: [[from, to] stone mullions] }], rows: [[sill, head], ...]
+// o: wall and frame call the material; depth of the reveal; rails: 0 for no meeting rail; panel: raised panels under the windows;
+// open: sills and heads are left to the bands that run round the building
 function windows(W, s0, s1, yA, yB, cols, rows, o) {
   const d = o.depth || 0.36,
     L = W.L;
@@ -148,12 +174,15 @@ function windows(W, s0, s1, yA, yB, cols, rows, o) {
     W.left(c + w / 2, rows[0][0], rows[rows.length - 1][1], -d, 0);
     for (const [a, b] of rows) {
       W.face(c - w / 2, c + w / 2, y, a);
-      W.up(c - w / 2, c + w / 2, a, -d, 0);
-      W.down(c - w / 2, c + w / 2, b, -d, 0);
+      if (!o.open) {
+        W.up(c - w / 2, c + w / 2, a, -d, 0);
+        W.down(c - w / 2, c + w / 2, b, -d, 0);
+      }
       y = b;
     }
     W.face(c - w / 2, c + w / 2, y, yB);
   }
+  for (const { bars } of cols) for (const [a, b] of bars || []) W.post(a, b, rows[0][0] - 0.3, rows[rows.length - 1][1] + 0.3, -d, 0.07);
   W.face(s, s1, yA, yB);
   if (o.panel)
     for (const { c, w } of cols)
@@ -178,12 +207,9 @@ function windows(W, s0, s1, yA, yB, cols, rows, o) {
       b = rows[rows.length - 1][1];
     W.face(c - w / 2, c - w / 2 + t, a, b, z);
     W.face(c + w / 2 - t, c + w / 2, a, b, z);
-    for (const [y0, y1] of rows) {
-      if (o.rails !== false) W.face(c - w / 2 + t, c + w / 2 - t, (y0 + y1) / 2 - 0.05, (y0 + y1) / 2 + 0.05, z);
-      if (o.rails !== 0) W.face(c - w / 2 + t, c + w / 2 - t, y1 - 0.1, y1, z);
-    }
+    if (o.rails !== 0) for (const [y0, y1] of rows) W.face(c - w / 2 + t, c + w / 2 - t, (y0 + y1) / 2 - 0.05, (y0 + y1) / 2 + 0.05, z);
   }
-  cols.forEach(({ c, w }, i) => W.pane(c - w / 2, c + w / 2, rows[0][0], rows[rows.length - 1][1], -d, 1, (o.seed + i * 37) % 251));
+  cols.forEach(({ c, w, n }, i) => W.pane(c - w / 2, c + w / 2, rows[0][0], rows[rows.length - 1][1], -d, n || 1, (o.seed + i * 37) % 251));
 }
 const rowsOf = (k0, k1, a = 0.95, b = 3.25) => Array.from({ length: k1 - k0 + 1 }, (_, i) => [(k0 + i) * FL + a, (k0 + i) * FL + b]);
 
@@ -256,7 +282,7 @@ function flatiron(L) {
     limed = () => L.mat('stone', LIMED, { flood: 0.08 }),
     terra = () => L.mat('stone', TERRA, { flood: 0.1 }),
     terra2 = () => L.mat('stone', TERRA2, { flood: 0.1 }),
-    crown = () => L.mat('stone', TERRA, { flood: 0.32 }),
+    crown = () => L.mat('stone', TERRA, { flood: 0.22 }),
     copper = () => L.mat('metal', COPPER);
   const base = 0.35,
     y3 = 3 * FL;
@@ -266,7 +292,7 @@ function flatiron(L) {
   eachRun(L, plan, base, (W, e, i) => {
     const big = e.n / 2,
       rust = (s0, s1, y0, y1) => {
-        for (let y = y0; y < y1 - 0.3; y += 0.66) W.block(s0, s1, y + 0.07, Math.min(y1, y + 0.66), 0, 0.09, false);
+        for (let y = y0; y < y1 - 0.3; y += 0.66) W.course(s0, s1, y + 0.07, Math.min(y1, y + 0.66), 0.09);
       };
     if (big < 4) {
       // corners and the prow
@@ -301,14 +327,14 @@ function flatiron(L) {
         copper();
         W.block(a, b, 0, 0.5, -0.6, -0.38, false);
         W.block(a, b, 3.12, 3.35, -0.6, -0.44, false);
-        for (const t of [0.34, 0.66]) W.block(a + w * t - 0.05, a + w * t + 0.05, 0.5, 4.1, -0.6, -0.48);
+        for (const t of [0.34, 0.66]) W.post(a + w * t - 0.05, a + w * t + 0.05, 0.5, 4.1, -0.6, -0.48);
       }
       // floor plate between shop and second floor, then three lights with a transom
       lime();
       W.block(a, b, 4.05, 4.75, -0.6, -0.12, false);
       W.pane(a, b, 4.7, 7.6, -0.6, 3, (k * 41 + i * 13) % 251);
       copper();
-      for (const t of [0, 0.3, 0.7, 1]) W.block(a + w * t - 0.09, a + w * t + 0.09, 4.75, 7.6, -0.6, -0.42);
+      for (const t of [0, 0.3, 0.7, 1]) W.post(a + w * t - 0.09, a + w * t + 0.09, 4.75, 7.6, -0.6, -0.42);
       W.face(a, b, 6.75, 6.9, -0.46);
       W.face(a, b, 7.45, 7.6, -0.46);
     }
@@ -335,9 +361,9 @@ function flatiron(L) {
     if (e.n < 2) return;
     for (let k = 1; k < e.n; k++) {
       const c = (k / e.n) * W.l;
-      W.ring(c, y, r * 0.62, r, 0.12, 10);
-      W.rim(c, y, r, 0, 0.12, 10);
-      W.ring(c, y, 0, r * 0.4, 0.09, 8);
+      W.ring(c, y, r * 0.62, r, 0.12, 8);
+      W.rim(c, y, r, 0, 0.12, 8);
+      W.ring(c, y, 0, r * 0.4, 0.09, 6);
     }
   };
   eachRun(L, plan, 0, (W, e, i) => windows(W, 0, W.l, y3, 4 * FL, cols(W, e, 1.5), rowsOf(3, 3), { wall: terra, frame: copper, seed: i * 19 }));
@@ -357,6 +383,7 @@ function flatiron(L) {
         wall: terra,
         frame: copper,
         seed: i * 23 + k0,
+        open: true,
         panel: e.kind === 'o' && terra2,
       }),
     );
@@ -370,15 +397,15 @@ function flatiron(L) {
     const p = k > 5 && k < 14 ? B : P,
       y = k * FL;
     terra();
-    band(L, p, y + 0.76, y + 0.95, 0.13);
+    mould(L, p, [[y + 0.76, 0], [y + 0.76, 0.13], [y + 0.95, 0.13], [y + 0.95, -0.36]]);
     terra2();
-    band(L, p, y + 3.27, y + 3.5, 0.08);
+    mould(L, p, [[y + 3.25, -0.36], [y + 3.25, 0.08], [y + 3.5, 0.08]]);
   }
   // crown
   crown();
   mould(L, P, [[16 * FL - 0.3, 0], [16 * FL - 0.2, 0.3], [16 * FL + 0.1, 0.5], [16 * FL + 0.3, 0.5], [16 * FL + 0.4, 0]]);
   eachRun(L, plan, 0, (W, e, i) => windows(W, 0, W.l, 16 * FL, 17 * FL, cols(W, e, 1.4), rowsOf(16, 16, 1.0, 3.1), { wall: crown, frame: copper, seed: i * 29 }));
-  L.mat('stone', TERRA2, { flood: 0.32 });
+  L.mat('stone', TERRA2, { flood: 0.22 });
   eachRun(L, plan, 0, disc(16 * FL + 2.05, 0.5));
   // eighteenth and nineteenth floors: tall arches between half columns
   const a0 = 17 * FL,
@@ -391,22 +418,22 @@ function flatiron(L) {
       const w = o.w;
       W.face(s, o.c - w / 2, a0, a1);
       W.face(o.c - w / 2, o.c + w / 2, a0, a0 + 0.8);
-      W.arch(o.c, w, a0 + 0.8, a1 - 0.75, a1, 0.5);
+      W.arch(o.c, w, a0 + 0.8, a1 - 0.75, a1, 0.5, 6);
       s = o.c + w / 2;
     }
     W.face(s, W.l, a0, a1);
     for (const o of c) {
       const r = o.w / 2,
         ys = a1 - 0.75 - r;
-      W.ring(o.c, ys, r, r + 0.24, 0.12, 8, 0, Math.PI);
-      W.rim(o.c, ys, r + 0.24, 0, 0.12, 8, false, 0, Math.PI);
+      W.ring(o.c, ys, r, r + 0.24, 0.12, 6, 0, Math.PI);
+      W.rim(o.c, ys, r + 0.24, 0, 0.12, 6, false, 0, Math.PI);
       if (e.n > 1) W.block(o.c - 0.17, o.c + 0.17, a1 - 0.85, a1 - 0.3, 0, 0.24);
     }
     if (e.n > 1)
       for (let k = 0; k <= e.n; k++) {
         const [u, v] = W.P(Math.min(W.l - 0.3, Math.max(0.3, (k / e.n) * W.l)), 0.05, 0),
           h = W.rot - Math.PI / 2;
-        L.lathe(u, v, [[a0 + 0.45, 0.42], [a0 + 0.85, 0.4], [a0 + 0.95, 0.29], [a1 - 2.1, 0.25], [a1 - 1.9, 0.42], [a1 - 1.65, 0.44], [a1 - 1.6, 0]], 6, { arc: [h - 1.571, h + 1.571] });
+        L.lathe(u, v, [[a0 + 0.45, 0.42], [a0 + 0.95, 0.29], [a1 - 2.1, 0.25], [a1 - 1.65, 0.46], [a1 - 1.6, 0]], 5, { arc: [h - 1.571, h + 1.571] });
       }
     copper();
     for (const o of c) {
@@ -424,8 +451,9 @@ function flatiron(L) {
   // top two floors under the cornice
   eachRun(L, plan, 0, (W, e, i) => {
     windows(W, 0, W.l, a1, 20 * FL, cols(W, e, 1.4), [[a1 + 1.05, a1 + 3.1]], { wall: crown, frame: copper, seed: i * 7 });
-    windows(W, 0, W.l, 20 * FL, 21 * FL, cols(W, e, 1), [[20 * FL + 0.75, 20 * FL + 2]], { wall: crown, frame: copper, seed: i * 3, rails: false });
+    windows(W, 0, W.l, 20 * FL, 21 * FL, cols(W, e, 1), [[20 * FL + 0.75, 20 * FL + 2]], { wall: crown, frame: copper, seed: i * 3, rails: 0 });
   });
+  crown();
   band(L, P, 20 * FL - 0.15, 20 * FL + 0.1, 0.2);
   // cornice on brackets, then the balustrade
   const c0 = 21 * FL - 0.55;
@@ -447,7 +475,14 @@ function flatiron(L) {
         f ? (W.q(q, p, z, r), L.tri(W.P(...r), W.P(...z), W.P(...t))) : (W.q(p, q, r, z), L.tri(W.P(...r), W.P(...t), W.P(...z)));
       }
     }
-    if (e.n > 1) for (let s = 0.3; s < W.l; s += 0.8) W.block(s - 0.18, s + 0.18, c0 + 0.62, c0 + 0.85, 1.6, 1.86);
+    if (e.n > 1) {
+      const m = Math.round(W.l);
+      for (let k = 0; k < m; k++) {
+        const s = ((k + 0.5) / m) * W.l;
+        W.post(s - 0.22, s + 0.22, c0 + 0.62, c0 + 0.85, 1.6, 1.86);
+        W.down(s - 0.22, s + 0.22, c0 + 0.62, 1.6, 1.86);
+      }
+    }
   });
   mould(L, P, [[c0 - 1.0, 0], [c0 - 0.95, 0.14], [c0 - 0.8, 0.14], [c0 - 0.75, 0]]);
   mould(L, P, [[c0 + 0.5, 0], [c0 + 0.5, 1.6], [c0 + 0.85, 1.6], [c0 + 0.85, 2], [c0 + 1.15, 2.05], [c0 + 1.5, 2.35], [c0 + 1.75, 2.4], [c0 + 1.95, 0.5]]);
@@ -456,11 +491,11 @@ function flatiron(L) {
   mould(L, P, [[r0 + 1.15, 0.2], [r0 + 1.15, 0.58], [r0 + 1.4, 0.58], [r0 + 1.4, 0.15], [r0 + 1.15, 0.15]]);
   eachRun(L, plan, 0.38, (W, e) => {
     if (W.l < 0.5 && e.kind === 'c') return;
-    const n = Math.max(1, Math.round(W.l / 0.5));
+    const n = Math.max(1, Math.round(W.l / 0.66));
     for (let k = 0; k < n; k++) {
       const s = ((k + 0.5) / n) * W.l,
-        big = e.n > 1 && k % 6 === 0,
-        h = big ? 0.24 : 0.09,
+        big = e.n > 1 && k % 5 === 0,
+        h = big ? 0.26 : 0.12,
         o = big ? 0.16 : 0.09;
       W.face(s - h, s + h, r0 + 0.2, r0 + 1.15, o);
       W.left(s - h, r0 + 0.2, r0 + 1.15, -o, o);
@@ -490,7 +525,7 @@ function flatiron(L) {
     W.right(c - 1.15, 0, 3.3, -1.3, -0.6);
     W.left(c + 1.15, 0, 3.3, -1.3, -0.6);
     W.down(c - 1.15, c + 1.15, 3.3, -1.3, -0.6);
-    L.mat('glow', [112, 82, 46]);
+    L.mat('glow', [106, 90, 66]);
     W.face(c - 1.15, c + 1.15, 0, 3.3, -1.3);
     copper();
     for (const t of [-1.1, 0, 1.1]) W.block(c + t - 0.07, c + t + 0.07, 0, 3.3, -1.3, -1.18);
@@ -522,7 +557,7 @@ function cowcatcher(L) {
   P.push([3.6, 2.1], [1.95, 2.21], [0.2, 2.33], [-1.6, 2.45]);
   const G = P.map((p) => g(...p));
   // glass: one long shop window on each side and two round the front
-  L.facade('glass', [58, 50, 44], { shop: true, seed: 12 });
+  L.facade('glass', [58, 50, 44], { shop: true, seed: openShop(12) });
   const u = [0.42, 1.95, 3.5, 4.95, 0.45, 1.3, 2.1, 2.95, 3.75, 4.6, 0.45, 1.3, 0.42, 1.95, 3.5, 4.95];
   for (let i = 0; i + 1 < G.length; i++) {
     const a = G[i],
@@ -569,12 +604,12 @@ function cowcatcher(L) {
 const NUM = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 function clock(W, c, y, far) {
   const L = W.L,
-    n = far ? 14 : 48,
+    n = far ? 14 : 40,
     R = 4.05,
     o = 0.42;
   if (!far) {
     // carved marble surround
-    L.mat('stone', MARBLE, { flood: 0.4 });
+    L.mat('stone', MARBLE2, { flood: 0.2 });
     W.block(c - 5.35, c + 5.35, y - 5.6, y + 5.6, 0, o - 0.1);
     W.block(c - 5.6, c + 5.6, y + 5.45, y + 5.95, 0, 0.75);
     W.block(c - 5.6, c + 5.6, y - 5.95, y - 5.45, 0, 0.7);
@@ -585,9 +620,9 @@ function clock(W, c, y, far) {
     for (const a of [-1, 1])
       for (const b of [-1, 1]) {
         // wreaths in the corners
-        W.ring(c + a * 4.1, y + b * 4.55, 0.36, 0.62, 0.5, 12);
-        W.rim(c + a * 4.1, y + b * 4.55, 0.62, o - 0.1, 0.5, 12);
-        W.ring(c + a * 4.1, y + b * 4.55, 0, 0.2, 0.48, 8);
+        W.ring(c + a * 4.1, y + b * 4.55, 0.36, 0.62, 0.5, 8);
+        W.rim(c + a * 4.1, y + b * 4.55, 0.62, o - 0.1, 0.5, 8);
+        W.ring(c + a * 4.1, y + b * 4.55, 0, 0.2, 0.48, 6);
       }
   }
   // the dial shines at night
@@ -620,8 +655,8 @@ function clock(W, c, y, far) {
     });
     for (let i = 0; i < 60; i++) stroke((i / 60) * 6.28319, 0, i % 5 ? 3.74 : 3.68, 0, 3.92, i % 5 ? 0.07 : 0.18, z);
     L.mat('concrete', [56, 92, 150], { flood: 0.8 });
-    W.ring(c, y, 3.58, 3.64, z, n);
-    W.ring(c, y, 2.2, 2.28, z, n);
+    W.ring(c, y, 3.58, 3.64, z, 36);
+    W.ring(c, y, 2.2, 2.28, z, 28);
     W.ring(c, y, 0.95, 1.12, z, 24);
   }
   // hands at nine minutes past ten
@@ -657,15 +692,21 @@ function metlife(L) {
         m = (s1 - s0 - 3 * w) / 4;
       return [0, 1, 2].map((i) => ({ c: s0 + m * (i + 1) + w * (i + 0.5), w }));
     },
+    // the same three windows as one opening with two stone mullions, for the long runs of floors
+    triple = (s0, s1) => {
+      const w = (s1 - s0) * 0.25,
+        m = (s1 - s0 - 3 * w) / 4;
+      return [{ c: (s0 + s1) / 2, w: 3 * w + 2 * m, n: 3, bars: [0, 1].map((i) => [s0 + (m + w) * (i + 1), s0 + (m + w) * (i + 1) + m]) }];
+    },
     rail = (P, y, out) => {
       // balustrade
       band(L, P, y, y + 0.22, out + 0.12);
       mould(L, P, [[y + 1.0, out - 0.2], [y + 1.0, out + 0.12], [y + 1.22, out + 0.12], [y + 1.22, out - 0.22], [y + 1.0, out - 0.22]]);
       side((W) => {
-        const n = Math.round(W.l / 0.62);
+        const n = Math.round(W.l / 0.8);
         for (let k = 0; k < n; k++) {
           const s = ((k + 0.5) / n) * W.l,
-            h = k % 7 === 0 || k === n - 1 ? 0.28 : 0.1;
+            h = k % 6 === 0 || k === n - 1 ? 0.28 : 0.13;
           W.face(s - h, s + h, y + 0.2, y + 1.0, 0.05);
           W.left(s - h, y + 0.2, y + 1.0, -0.12, 0.05);
           W.right(s + h, y + 0.2, y + 1.0, -0.12, 0.05);
@@ -686,16 +727,15 @@ function metlife(L) {
       s = x + w / 2;
     }
     W.face(s, W.l, g0, 9.2);
-    W.face(0, W.l, 9.2, 4 * FL);
     const e = [0, ...c.flatMap((x) => [x - w / 2 - 0.35, x + w / 2 + 0.35]), W.l];
-    for (let k = 0; k < 8; k += 2) for (let y = 0.7; y < 8.6; y += 0.72) W.block(e[k], e[k + 1], y, y + 0.63, 0, 0.1);
+    for (let k = 0; k < 8; k += 2) for (let y = 0.7; y < 8.6; y += 0.72) W.course(e[k], e[k + 1], y, y + 0.63, 0.1);
     for (const x of c) {
       W.ring(x, 8.1 - w / 2, w / 2, w / 2 + 0.35, 0.14, 10, 0, Math.PI);
       W.rim(x, 8.1 - w / 2, w / 2 + 0.35, 0, 0.14, 10, false, 0, Math.PI);
     }
     frame();
     for (const x of c) {
-      for (const t of [-0.17, 0.17]) W.block(x + w * t - 0.06, x + w * t + 0.06, 0.3, 7.6, -0.9, -0.75);
+      for (const t of [-0.17, 0.17]) W.post(x + w * t - 0.06, x + w * t + 0.06, 0.3, 7.6, -0.9, -0.75);
       W.block(x - w / 2, x + w / 2, 3.4, 4.2, -0.9, -0.7, false);
     }
     c.forEach((x, k) => {
@@ -703,11 +743,10 @@ function metlife(L) {
       W.pane(x - w / 2, x + w / 2, 3.6, 8.1, -0.9, 3, 90 + k * 50 + i);
       L.light(...W.P(x, 3, 0).slice(0, 2), 8, [0.6, 0.47, 0.3]);
     });
-    // third and fourth floors sit just proud of the wall behind them
   }, 0.3);
   side((W, i) => {
     if (i < 2) return;
-    windows(W, 0, W.l, 9.4, 4 * FL, [0, 1, 2].flatMap((k) => trio(...bay(W.l, k))), [[10.2, 11.5], [12.8, 15.1]], { wall: marble, frame, seed: 40 + i, rails: false });
+    windows(W, 0, W.l, 9.4, 4 * FL, [0, 1, 2].flatMap((k) => triple(...bay(W.l, k))), [[10.2, 11.5], [12.8, 15.1]], { wall: marble, frame, seed: 40 + i, rails: 0 });
   }, 0.42);
   marble();
   mould(L, MET, [[9.0, 0.3], [9.0, 0.6], [9.35, 0.7], [9.5, 0.42]]);
@@ -725,7 +764,7 @@ function metlife(L) {
     }
     W.face(s, W.l, yA, yB);
     const V = run(L, W.P(0, -0.4, 0).slice(0, 2), W.P(W.l, -0.4, 0).slice(0, 2));
-    for (let k = 0; k < 3; k++) windows(V, ...bay(W.l, k), yA, yB, trio(...bay(W.l, k)), rowsOf(k0, k1, 1.0, 3.2), { wall: wall === marble ? shade : wall, frame, depth: 0.24, seed: i * 60 + k * 19 + k0, rails: 0 });
+    for (let k = 0; k < 3; k++) windows(V, ...bay(W.l, k), yA, yB, triple(...bay(W.l, k)), rowsOf(k0, k1, 1.0, 3.2), { wall: wall === marble ? shade : wall, frame, depth: 0.24, seed: i * 60 + k * 19 + k0 });
   };
   const k0 = 25 * FL,
     k1 = 28 * FL;
@@ -734,7 +773,7 @@ function metlife(L) {
     shaft(s * FL, k0, s, 24, marble, i, W);
     // clock floors: solid behind the dial, two windows left on either side
     const t = [...trio(...bay(W.l, 0)).slice(0, 2), ...trio(...bay(W.l, 2)).slice(1)];
-    windows(W, 0, W.l, k0, k1, t, rowsOf(25, 27, 1.0, 3.2), { wall: marble, frame, seed: i * 31, rails: 0 });
+    windows(W, 0, W.l, k0, k1, t, rowsOf(25, 27, 1.0, 3.2), { wall: marble, frame, seed: i * 31 });
     clock(W, W.l / 2, (k0 + k1) / 2);
     shaft(k1, 31 * FL, 28, 30, marble, i, W);
   });
@@ -781,14 +820,14 @@ function metlife(L) {
       const [u, v] = W.P(e + k * st, 0.12, 0),
         h = W.rot - Math.PI / 2,
         ys = y1 - w / 2;
-      L.lathe(u, v, [[y0, 0.52], [y0 + 0.5, 0.52], [y0 + 0.7, 0.4], [ys - 0.9, 0.34], [ys - 0.5, 0.5], [ys - 0.3, 0.56], [ys - 0.28, 0]], 8, { arc: [h - 1.571, h + 1.571] });
+      L.lathe(u, v, [[y0, 0.52], [y0 + 0.5, 0.52], [y0 + 0.7, 0.4], [ys - 0.9, 0.34], [ys - 0.35, 0.56], [ys - 0.3, 0]], 6, { arc: [h - 1.571, h + 1.571] });
     }
     // rooms at the back of the arcade
     shade();
     for (let k = 0; k < 5; k++) {
       const c = e + (k + 0.5) * st;
       for (const y of [32 * FL, 33 * FL]) W.block(c - w / 2, c + w / 2, y - 0.4, y + 0.4, -1.5, -1.25, false);
-      W.block(c - 0.15, c + 0.15, y0, y1, -1.5, -1.3);
+      W.post(c - 0.15, c + 0.15, y0, y1, -1.5, -1.3);
     }
     for (let k = 0; k < 5; k++) {
       const c = e + (k + 0.5) * st;
@@ -811,7 +850,7 @@ function metlife(L) {
     t0 = 38 * FL - 2.6,
     t1 = 41 * FL + 1.2;
   side((W, i) => {
-    windows(W, 0, W.l, t0, t1, [0, 1, 2].flatMap((k) => trio(...bay(W.l, k))), rowsOf(38, 40, 0.9, 3.1), { wall: high, frame, seed: i * 53, rails: 0 });
+    windows(W, 0, W.l, t0, t1, [0, 1, 2].flatMap((k) => triple(...bay(W.l, k))), rowsOf(38, 40, 0.9, 3.1), { wall: high, frame, seed: i * 53 });
   }, 0, T2);
   high();
   mould(L, T2, [[t1 - 0.2, 0], [t1, 0.3], [t1 + 0.4, 0.8], [t1 + 0.8, 0.85], [t1 + 1.3, -0.3]]);
@@ -843,9 +882,9 @@ function metlife(L) {
         L.tri(W.P(s - h - 0.15, z + 0.1, y + 1.7), W.P(s + h + 0.15, z + 0.1, y + 1.7), W.P(s, z + 0.1, y + 2.4));
         W.q([s + h + 0.15, z + 0.1, y + 1.7], [s + h + 0.15, -0.7, y + 1.7], [s, -0.7, y + 2.4], [s, z + 0.1, y + 2.4]);
         W.q([s, z + 0.1, y + 2.4], [s, -0.7, y + 2.4], [s - h - 0.15, -0.7, y + 1.7], [s - h - 0.15, z + 0.1, y + 1.7]);
-        W.ring(s, y + 0.95, 0.46, 0.62, z + 0.08, 12);
+        W.ring(s, y + 0.95, 0.46, 0.62, z + 0.08, 10);
         (k * 7 + r * 3 + i * 5) % 4 ? L.mat('glow', [118, 88, 46]) : L.mat('cable', [38, 44, 50]);
-        W.ring(s, y + 0.95, 0, 0.47, z + 0.04, 12);
+        W.ring(s, y + 0.95, 0, 0.47, z + 0.04, 10);
       }
     });
   }
@@ -913,7 +952,7 @@ function farModel(L) {
   L.prism(offset(P, 0.35), 0, 3 * FL, { base: 0, roof: 'same' });
   L.facade('deco', TERRA, { seed: 11 });
   L.prism(P, 3 * FL, 82.4, { base: 0, roof: false });
-  L.mat('stone', TERRA, { flood: 0.3 });
+  L.mat('stone', TERRA, { flood: 0.22 });
   mould(L, P, [[82.9, 0], [83.3, 1.8], [84.4, 2.4], [84.4, 0.4], [85.8, 0.4]]);
   L.flat(P, 85, 'same');
   L.facade('blank', [168, 156, 134]);

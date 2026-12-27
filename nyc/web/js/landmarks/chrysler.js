@@ -7,6 +7,7 @@ const toMap = ([u, v]) => [
   AT[1] + u * Math.sin(YAW) + v * Math.cos(YAW),
 ];
 
+// Stainless steel is drawn with the untextured 'cable' metal: the 'metal' one has rust stains.
 const WHITE = [214, 210, 200],
   PIER = [226, 222, 212],
   GREY = [106, 105, 106],
@@ -16,7 +17,7 @@ const WHITE = [214, 210, 200],
   STEEL = [218, 223, 227],
   BRIGHT = [250, 251, 252],
   STEEL2 = [150, 158, 166],
-  PANE = [100, 94, 80],
+  PANE = [90, 86, 76],
   TUBE = [232, 219, 188];
 
 // The seven arches of one face. d: how far out the arch stands, w: half width, s: springing, h: rise, n: windows
@@ -85,15 +86,30 @@ function spread({ out, inn }, ts, lift = -1e9) {
       b = mix2(O[i], I[i], 0.4);
     s.push(s[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1]));
   }
-  const L = s[s.length - 1];
-  return {
-    len: L,
-    at: ts.map((t) => {
+  const L = s[s.length - 1],
+    find = (t) => {
       const q = Math.min(L * 0.9999, Math.max(0, t * L));
       let i = 0;
       while (s[i + 1] < q) i++;
-      const f = (q - s[i]) / (s[i + 1] - s[i] || 1);
-      return [mix2(I[i], I[i + 1], f), mix2(O[i], O[i + 1], f)];
+      return i + (q - s[i]) / (s[i + 1] - s[i] || 1);
+    },
+    on = (R, q) => mix2(R[Math.floor(q)], R[Math.min(R.length - 1, Math.floor(q) + 1)], q % 1);
+  return {
+    len: L,
+    // the piece of the band between two places, as a counter-clockwise outline
+    cell(t0, t1) {
+      const a = t0 <= 0 ? 0 : find(t0),
+        b = t1 >= 1 ? O.length - 1 : find(t1),
+        part = (R) => {
+          const c = [on(R, a)];
+          for (let i = Math.floor(a) + 1; i < b; i++) if (i - a > 0.02 && b - i > 0.02) c.push(R[i]);
+          return [...c, on(R, b)];
+        };
+      return [...part(O), ...part(I).reverse()];
+    },
+    at: ts.map((t) => {
+      const q = find(t);
+      return [on(I, q), on(O, q)];
     }),
   };
 }
@@ -140,36 +156,45 @@ function crownFace(L, k, i) {
     wins = [];
   for (const q of S.at) {
     const l = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]);
-    if (l > 1.35) wins.push(windowTri(q, half, i ? 0.45 : 0.7, rim + 0.3));
+    wins.push(l > 1.35 ? windowTri(q, half, i ? 0.45 : 0.7, rim + 0.3) : null);
   }
-  // sheet of steel with triangular holes; the lower edge is tucked under the arch it stands on
-  const tuck = inn.map((p, j) => {
-      if (!i) return p;
-      const [x, y] = unit(out[j], p);
-      return [p[0] + x * 0.3, p[1] + y * 0.3];
-    }),
-    ring = [...out, ...tuck.slice().reverse()].map(([x, y]) => [x + t.w, y]);
-  L.mat('metal', STEEL, { flood: 0.13, tint: 'cool' });
-  L.slab(at2(k, -t.w, d), at2(k, t.w, d), 0, ring, wins.map((w) => w.map(([x, y]) => [x + t.w, y])), { back: false });
+  // sheet of steel, one cell to a window; the lower edge is tucked under the arch it stands on
+  const tuck = !i
+      ? inn
+      : inn.map((p, j) => {
+          const [x, y] = unit(out[j], p);
+          return [p[0] + x * 0.3, p[1] + y * 0.3];
+        }),
+    sheet = spread({ out, inn: tuck }, [], i ? undefined : t.s - 2.5),
+    along = (R) => R.map(([x, y]) => [x + t.w, y]);
+  L.mat('cable', STEEL, { flood: 0.13, tint: 'cool' });
+  wins.forEach((w, j) =>
+    L.slab(at2(k, -t.w, d), at2(k, t.w, d), 0, along(sheet.cell(j / t.n, (j + 1) / t.n)), w ? [along(w)] : [], { back: false }),
+  );
+  if (!i) {
+    L.quad(P(inn[0]), P(out[0]), P(out[1]), P(inn[1]));
+    const e = out.length - 1;
+    L.quad(P(out[e]), P(inn[e]), P(inn[e - 1]), P(out[e - 1]));
+  }
   // rim, and the curved roof running back to the valley where it meets the arch of the next face
   const z = d + 0.42,
     ins = out.map((p, j) => {
       const [x, y] = p[1] <= t.s ? [-Math.sign(p[0]), 0] : unit(p, inn[j]);
       return [p[0] + x * rim, p[1] + y * rim];
     });
-  L.mat('metal', BRIGHT, { flood: 0.26, tint: 'warm' });
+  L.mat('cable', BRIGHT, { flood: 0.26, tint: 'warm' });
   for (let j = 0; j + 1 < out.length; j++) {
     L.quad(P(out[j], z), P(out[j + 1], z), P(ins[j + 1], z), P(ins[j], z));
     L.quad(P(ins[j], z), P(ins[j + 1], z), P(ins[j + 1]), P(ins[j]));
   }
-  L.mat('metal', STEEL, { flood: 0.07, tint: 'cool' });
+  L.mat('cable', STEEL, { flood: 0.07, tint: 'cool' });
   for (let j = 0; j + 1 < out.length; j++) {
     const a = out[j],
       b = out[j + 1];
     L.quad(P(a, z), P(a, Math.abs(a[0])), P(b, Math.abs(b[0])), P(b, z));
   }
   // raised seams on the curved roof
-  L.mat('metal', STEEL2, { flood: 0.05, tint: 'cool' });
+  L.mat('cable', STEEL2, { flood: 0.05, tint: 'cool' });
   for (let j = 2; j < out.length - 2; j += 2) {
     const a = out[j],
       m = unit(out[j - 1], out[j + 1]),
@@ -181,7 +206,7 @@ function crownFace(L, k, i) {
     L.quad(P(e, z), P(e, back), P(r, back), P(r, z));
   }
   // sunburst ribs, and upright ones on the legs of the lowest arch
-  L.mat('metal', BRIGHT, { flood: 0.16, tint: 'cool' });
+  L.mat('cable', BRIGHT, { flood: 0.16, tint: 'cool' });
   if (!i) for (const x of [-8.3, -7.6, -6.9, 6.9, 7.6, 8.3]) fin(L, k, x, 0.24, y0, t.s - 2.6, d, d + 0.17);
   const many = i < 5 ? 3 : 2,
     rs = [];
@@ -190,6 +215,15 @@ function crownFace(L, k, i) {
       const q = (j + ((m + 0.5) / many - 0.5) * 0.4) / t.n;
       if (q > 0.015 && q < 0.985) rs.push(q);
     }
+  if (!i)
+    for (const e of [-1, 1])
+      for (let m = 0; m < 5; m++) {
+        const q = 10.4 + m * 0.85,
+          x = t.w * e,
+          g = (o, c, y) => at(k, x + o * e, y, q + c * e);
+        L.quad(g(0, 0.12, y0), g(0.16, 0, y0), g(0.16, 0, t.s), g(0, 0.12, t.s));
+        L.quad(g(0.16, 0, y0), g(0, -0.12, y0), g(0, -0.12, t.s), g(0.16, 0, t.s));
+      }
   for (const [a, b] of spread(B, rs, i ? undefined : t.s - 2.5).at) {
     const [x, y, l] = unit(a, b);
     if (l < 1) continue;
@@ -202,12 +236,13 @@ function crownFace(L, k, i) {
   }
   // windows: raised frame, deep reveal, pane, and the light tubes along the two slanting sides
   for (const w of wins) {
+    if (!w) continue;
     const big = grow(w, 0.17),
       tube = grow(w, -0.06),
       tub2 = grow(w, -0.24),
       f = d + 0.2,
       r = d - 0.4;
-    L.mat('metal', BRIGHT, { flood: 0.42, tint: 'warm' });
+    L.mat('cable', BRIGHT, { flood: 0.42, tint: 'warm' });
     for (let a = 0; a < 3; a++) {
       const b = (a + 1) % 3;
       L.quad(P(big[a], f), P(big[b], f), P(w[b], f), P(w[a], f));
@@ -222,7 +257,7 @@ function crownFace(L, k, i) {
       [2, 0],
     ])
       L.quad(P(tube[a], r + 0.08), P(tube[b], r + 0.08), P(tub2[b], r + 0.08), P(tub2[a], r + 0.08));
-    L.mat('metal', STEEL2);
+    L.mat('cable', STEEL2);
     const m = mix2(w[0], w[1], 0.5),
       [cx, cy] = unit(w[0], w[1]);
     L.quad(
@@ -243,7 +278,7 @@ function tympanum(L, k) {
     arch = [[t.w, y0], ...Array.from({ length: n + 1 }, (_, i) => arcAt(t, (i / n) * Math.PI)), [-t.w, y0]];
   L.facade('deco', GREY, { seed: 11 });
   L.slab(at2(k, -t.w, r), at2(k, t.w, r), 0, arch.map(([x, y]) => [x + t.w, y]), [], { back: false, base: 0, top: 232 });
-  L.mat('metal', STEEL, { flood: 0.3 });
+  L.mat('cable', STEEL, { flood: 0.3 });
   for (let i = 0; i + 1 < arch.length; i++) {
     const a = arch[i],
       b = arch[i + 1];
@@ -274,7 +309,7 @@ const NEEDLE = [
   [318.9, 0.05],
 ];
 function needle(L, rows, star) {
-  L.mat('metal', BRIGHT, { flood: 0.2, tint: 'cool' });
+  L.mat('cable', BRIGHT, { flood: 0.2, tint: 'cool' });
   const m = star ? 16 : 4,
     pt = ([y, r], j) => {
       const g = (j / m) * 2 * Math.PI,
@@ -295,51 +330,57 @@ function eagle(L, u, v, g, y) {
       [-1.6, -0.2, 1.35, 1.35],
       [-0.2, -0.1, 1.2, 1.3],
       [0.9, 0.15, 0.92, 1.05],
-      [1.8, 0.42, 0.66, 0.78],
-      [2.4, 0.58, 0.68, 0.72],
-      [2.95, 0.6, 0.6, 0.6],
-      [3.4, 0.45, 0.34, 0.42],
-      [3.8, 0.12, 0.17, 0.26],
-      [3.95, -0.3, 0.05, 0.08],
+      [1.75, 0.5, 0.62, 0.76],
+      [2.3, 0.78, 0.64, 0.7],
+      [2.85, 0.86, 0.56, 0.58],
+      [3.2, 0.78, 0.32, 0.4],
+      [3.6, 0.56, 0.17, 0.26],
+      [3.8, 0.2, 0.05, 0.1],
     ],
     r = ([a, h, w, t], j) => {
       const q = ((j + 0.5) / 8) * 2 * Math.PI;
       return p(a, Math.cos(q) * w, h + Math.sin(q) * t);
     };
-  L.mat('metal', STEEL, { flood: 0.45 });
+  L.mat('cable', STEEL, { flood: 0.45 });
   for (let i = 0; i + 1 < rows.length; i++)
     for (let j = 0; j < 8; j++) L.quad(r(rows[i], j), r(rows[i], j + 1), r(rows[i + 1], j + 1), r(rows[i + 1], j));
   // brow and folded wings in three steps
   for (const e of [-1, 1]) {
-    L.beam(p(2.1, e * 0.55, 1.02), p(3.2, e * 0.42, 0.86), 0.1);
+    L.beam(p(1.9, e * 0.52, 1.24), p(3.1, e * 0.4, 1.08), 0.1);
     for (let i = 0; i < 3; i++)
       L.beam(p(1.1 - i * 0.5, e * (0.95 + i * 0.12), 0.75 - i * 0.6), p(-2.4, e * (1.5 + i * 0.1), 0.95 - i * 0.65), 0.2);
   }
 }
 // winged radiator cap on a corner of the 31st floor
 function radiatorCap(L, su, sv) {
-  const u = 20.4 * su,
-    v = 15.3 * sv;
-  L.mat('metal', STEEL, { flood: 0.3 });
+  const u = 20.1 * su,
+    v = 15.05 * sv;
+  L.mat('cable', STEEL, { flood: 0.3 });
   L.lathe(
     u,
     v,
     [
-      [82.4, 0.1],
-      [83.6, 0.85],
-      [85, 1.1],
-      [85.8, 1.5],
-      [86, 1.85],
-      [86.7, 1.85],
-      [86.9, 1.4],
-      [88, 1.2],
-      [88.5, 1.55],
-      [89, 1.55],
-      [89.5, 1],
-      [90.4, 0.42],
-      [91.4, 0],
+      [82.2, 0.3],
+      [83, 0.8],
+      [83.8, 1],
+      [84, 1.3],
+      [85.8, 1.45],
+      [86, 1.75],
+      [86.5, 1.75],
+      [86.7, 1.3],
+      [87.5, 1.15],
+      [87.7, 1.95],
+      [88, 2.1],
+      [88.5, 2.1],
+      [88.8, 1.9],
+      [89.1, 1.1],
+      [89.7, 0.75],
+      [90.2, 0.8],
+      [90.6, 0.5],
+      [90.8, 0],
     ],
-    14,
+    18,
+    { smooth: false },
   );
   const wing = [
     [0.8, 86.4],
@@ -355,8 +396,11 @@ function radiatorCap(L, su, sv) {
     [2.6, 89.5],
     [0.8, 88],
   ];
-  L.slab([u, v + 0.16 * sv], [u - 8 * su, v + 0.16 * sv], 0.3 * su * sv, wing);
-  L.slab([u + 0.16 * su, v], [u + 0.16 * su, v - 8 * sv], -0.3 * su * sv, wing);
+  for (const o of [0.35, 0.8]) {
+    const W = o < 0.5 ? wing : wing.map(([a, y]) => [0.8 + (a - 0.8) * 0.66, 86.4 + (y - 86.4) * 0.62]);
+    L.slab([u, v + o * sv], [u - 8 * su, v + o * sv], 0.22 * su * sv, W);
+    L.slab([u + o * su, v], [u + o * su, v - 8 * sv], -0.22 * su * sv, W);
+  }
 }
 // hubcap: a shallow dished disc on face k
 function hubcap(L, k, x, y, d, r) {
@@ -374,7 +418,7 @@ function hubcap(L, k, x, y, d, r) {
   }
 }
 function pineapple(L, u, v, y) {
-  L.mat('metal', STEEL2, { flood: 0.2 });
+  L.mat('cable', STEEL2, { flood: 0.2 });
   L.lathe(
     u,
     v,
@@ -417,8 +461,8 @@ function block(L, P, y0, y1, seed) {
   });
   coping(L, P, y1);
 }
-function coping(L, P, y) {
-  const a = grow(P, 0.34),
+function coping(L, P, y, r = 0.34) {
+  const a = grow(P, r),
     b = grow(P, -0.35);
   L.mat('stone', TRIM);
   L.prism(a, y - 0.55, y + 0.75, { roof: false, bottom: true });
@@ -470,9 +514,9 @@ function portal(L, k, x, d, w, h, name) {
     H = h - 1.3,
     z = d - 1.6,
     g = (a, y) => at(k, x + a, y, z + 0.07);
-  L.mat('glow', [112, 84, 46]);
+  L.mat('glow', [108, 92, 66]);
   L.slab(at2(k, x - 10, z), at2(k, x + 10, z), 0, cut(W, H).reverse().map(([a, b]) => [a + 10, b]), [], { back: false });
-  L.mat('metal', STEEL2);
+  L.mat('cable', STEEL2);
   const n = Math.round(W * 1.6);
   for (let i = -n; i <= n; i++) {
     const a = (i / n) * W;
@@ -485,7 +529,7 @@ function portal(L, k, x, d, w, h, name) {
     }
   L.mat('stone', GRANITE);
   L.slab(at2(k, x - W, z + 0.55), at2(k, x + W, z + 0.55), 0.6, [[0, 2.75], [2 * W, 2.75], [2 * W, 3.95], [0, 3.95]]);
-  L.mat('metal', STEEL);
+  L.mat('cable', STEEL);
   const th = Math.min(0.55, ((W * 2 - 0.9) / L.textWidth(name, 1)) * 1),
     a0 = at(k, x - L.textWidth(name, th) / 2, 3.35 - th / 2, z + 0.62);
   L.text(name, a0, Math.atan2(FACE[k][0], -FACE[k][1]), th, 0.032);
@@ -549,7 +593,7 @@ function shaft(L) {
   L.prism(CROSS, 185, 200, { base: 0, top: 236, roof: [104, 102, 98] });
   for (const a of [-1, 1])
     for (const b of [-1, 1]) coping(L, [[17.5, 9.6], [17.5, 14.3], [9.6, 14.3], [9.6, 12.5], [12.5, 9.6]].map(([u, v]) => [u * a, v * b]), 185);
-  coping(L, CROSS, 200);
+  coping(L, CROSS, 200, 0.72);
   for (let k = 0; k < 4; k++) {
     const D = k % 2 ? 14.3 : 17.5,
       X = k % 2 ? 17.5 : 14.3,
@@ -561,7 +605,7 @@ function shaft(L) {
     L.quad(at(k, -9.6, 15, d), at(k, 9.6, 15, d), at(k, 9.6, 200, d), at(k, -9.6, 200, d));
     for (const [a, b, f] of [[15, 80, 0], [90, 150, 0], [150, 174, 0], [174, 185, 0.05], [185, 199.4, 0.12]]) {
       L.mat('stone', PIER, { flood: f });
-      for (let i = 0; i <= 8; i++) fin(L, k, i * 2.4 - 9.6, i % 8 ? 0.95 : 1.2, a, b, D, D + 0.62);
+      for (let i = 0; i <= 8; i++) fin(L, k, i * 2.4 - 9.6, i % 8 ? 0.95 : 1.2, a, b, D, D + 0.46);
     }
     // corners: a dark brick band at every floor
     L.mat('stone', GREY);
@@ -589,7 +633,7 @@ function frieze(L) {
         body = [[-2.3, 85.5], [2.3, 85.5], [2.3, 86.2], [1.9, 87.1], [0.95, 87.3], [0.7, 88.2], [-1.3, 88.2], [-1.6, 87.3], [-2.3, 86.9]];
       L.mat('stone', GREY);
       L.slab(at2(k, x - 3, D + 0.16), at2(k, x + 3, D + 0.16), 0.16, body.map(([a, b]) => [a + 3, b]), [], { back: false });
-      L.mat('metal', STEEL, { flood: 0.25 });
+      L.mat('cable', STEEL, { flood: 0.25 });
       for (const s of [-1.35, 1.35]) hubcap(L, k, x + s, 85.95, D + 0.18, 0.78);
     }
     L.mat('stone', GREY);
@@ -603,7 +647,7 @@ function farCrown(L) {
       const B = band(t, i ? TIERS[i - 1] : TYMPANUM, i < 3 ? 8 : 6, i ? undefined : 200),
         { out, inn } = B,
         P = (p, z = t.d) => at(k, p[0], p[1], z);
-      L.mat('metal', STEEL, { flood: 0.17, tint: 'cool' });
+      L.mat('cable', STEEL, { flood: 0.22, tint: 'cool' });
       for (let j = 0; j + 1 < out.length; j++) {
         L.quad(P(out[j]), P(out[j + 1]), P(inn[j + 1]), P(inn[j]));
         L.quad(P(out[j]), P(out[j], Math.abs(out[j][0])), P(out[j + 1], Math.abs(out[j + 1][0])), P(out[j + 1]));
@@ -615,7 +659,7 @@ function farCrown(L) {
         L.quad(P([-6, 200], 14.3), P([6, 200], 14.3), P([6, 214], 14.3), P([-6, 214], 14.3));
         L.quad(P([-6, 214], 14.3), P([6, 214], 14.3), P([2.5, 221.5], 14.3), P([-2.5, 221.5], 14.3));
       }
-      L.mat('glow', [168, 156, 126]);
+      L.mat('glow', [186, 172, 140]);
       const n = Math.min(t.n, i < 2 ? 7 : 5),
         S = spread(B, Array.from({ length: n }, (_, j) => (j + 0.5) / n), i ? undefined : t.s - 2.5);
       for (const q of S.at) L.tri(...windowTri(q, Math.min(1.5, (S.len / n) * 0.36), 0.4, 0.6).map((p) => P(p, t.d + 0.25)));

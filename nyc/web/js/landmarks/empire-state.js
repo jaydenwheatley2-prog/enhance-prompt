@@ -1,6 +1,6 @@
 // Empire State Building (Shreve, Lamb & Harmon, 1931). u points at Fifth Avenue, v at 34th Street; the origin is the axis of the tower.
 // Setback outlines follow the map footprints, squared up; heights are spread evenly over the floors: roof 381 m, antenna 443 m.
-const STONE = [203, 192, 171],
+const STONE = [201, 192, 176],
   DARK = [74, 75, 80],
   ALU = [176, 180, 186],
   FLOOR = 3.6, // floor height of the 'modern' facade
@@ -174,8 +174,8 @@ function tower(L, flat) {
   ns(14.4, -9.1, 9.1, 108.8, 260, CORE, open);
   roof(four([[27.9, 20.6], [9.1, 20.6], [9.1, 14.4]]), 260);
   // the floodlit crown, floors 72 to 85
-  const f1 = { ...o, flood: 0.55, crown: 4 },
-    f2 = { ...o, flood: 0.65, crown: 4.5 },
+  const f1 = { ...o, flood: 0.48, crown: 4 },
+    f2 = { ...o, flood: 0.56, crown: 4.5 },
     side = [[9.55, 2], [13.95, 2]];
   ns(18.6, 11.1, 25.9, 260, 293.6, both([[12.6, 2], [16.9, 2], [21.2, 2]]), f1);
   ew(25.9, -18.6, 18.6, 260, 293.6, [...both(side), ...CORE].sort((a, b) => a[0] - b[0]), f1);
@@ -194,12 +194,12 @@ function tower(L, flat) {
     };
   ns(14.4, -20.6, 20.6, 292.4, 311.6, top, f2);
   ew(22.6, -12.4, 12.4, 292.4, 311.6, tend, f2);
-  cut8(22.6, 14.4, 2, 292.4, 311.6, 0.65);
+  cut8(22.6, 14.4, 2, 292.4, 311.6, 0.56);
   roof(four([[22.6, 12.4], [20.6, 14.4]]), 310.4);
-  const f3 = { ...o, flood: 0.75, crown: 1.6 };
+  const f3 = { ...o, flood: 0.64, crown: 1.6 };
   ns(13.3, -20, 20, 310.4, 321.1, top, { ...f3, crest: 0 });
   ew(21.6, -11.7, 11.7, 310.4, 321.1, tend, { ...f3, crest: 0 });
-  cut8(21.6, 13.3, 1.6, 310.4, 321.1, 0.75);
+  cut8(21.6, 13.3, 1.6, 310.4, 321.1, 0.64);
   roof(four([[21.6, 11.7], [20, 13.3]]), 320);
 }
 
@@ -233,8 +233,8 @@ function base(L) {
       L.box(u, v + n * 1.5, 7.4, 3, 4.35, 5.1, 0, true);
       L.box(u, v + n * 1.4, 6.6, 2.6, 5.1, 5.35);
       L.mat('glow', [150, 118, 74]).box(u, v + n * 1.5, 6.4, 2.2, 4.25, 4.33, 0, true);
-      L.mat('metal', [70, 72, 76]);
-      L.text('EMPIRE STATE', [u + n * L.textWidth('EMPIRE STATE', 0.42) / 2, v + n * 3.03, 4.52], n > 0 ? Math.PI : 0, 0.42, 0.03);
+      L.mat('glow', [112, 92, 62]);
+      L.text('EMPIRE STATE', [u + n * L.textWidth('EMPIRE STATE', 0.5) / 2, v + n * 3.03, 4.48], n > 0 ? Math.PI : 0, 0.5, 0.035);
       L.light(u, v + n * 2.5, 9, [0.9, 0.72, 0.46]);
     }
   for (const u of [-52, -36, -6, 6, 36, 52]) L.light(u, N0 + 2, 8, [0.45, 0.36, 0.24]).light(u, S0 - 2, 8, [0.4, 0.32, 0.22]);
@@ -247,13 +247,13 @@ function entrance(L) {
   const F = E0 + 0.9,
     a = MID - 8.6,
     b = MID + 8.6,
-    lit = { glass: [74, 61, 42], kind: 'flat' },
+    lit = { glass: [94, 74, 46], kind: 'flat' },
     c = [5.3, 8.6, 11.9],
-    st = { flood: 0.1 };
+    st = { flood: 0.02 };
   L.mat('stone', STONE, st);
   L.wall([F, a], [F, b], 0, 19.6, 0.9, [
     ...c.map((x) => ({ c: x, w: 2.6, y0: 5.6, y1: 14.2, ...lit })),
-    ...c.map((x) => ({ c: x, w: 2.6, y0: 0.03, y1: 4.1, ...lit, glass: [84, 69, 47] })),
+    ...c.map((x) => ({ c: x, w: 2.6, y0: 0.03, y1: 4.1, ...lit, glass: [104, 82, 52] })),
   ]);
   L.box(E0 + 0.1, MID, 1.6, 17.2, 19.5, 19.9);
   L.box(E0 + 0.1, MID, 1.4, 12, 19.9, 20.9);
@@ -284,7 +284,7 @@ function entrance(L) {
   L.mat('metal', [96, 84, 60], { flood: 0.3 });
   const h = 0.92;
   L.text('EMPIRE STATE', [F + 0.05, MID - L.textWidth('EMPIRE STATE', h) / 2, 15.55], Math.PI / 2, h, 0.06);
-  L.light(F + 3, MID, 12, [0.6, 0.48, 0.32]);
+  L.light(F + 3, MID, 11, [0.34, 0.27, 0.18]);
 }
 function eagle(L, u, v, y) {
   L.mat('stone', [222, 212, 192], { flood: 0.35 });
@@ -327,7 +327,7 @@ function deck(L) {
     for (const k of [1, -1]) face(L, n * k, v * k, k * p, -h, h, 320, 326.4, pat, o);
   L.mat('concrete', [120, 118, 114], { flood: 0.4 }).flat(L.rect(0, 0, 37.2, 20.6), 325.8, 'same');
   // stepped, ribbed metal plinth of the mast
-  L.mat('metal', BRIGHT, { flood: 0.5, tint: 'cool' });
+  L.mat('metal', BRIGHT, { flood: 0.38, tint: 'cool' });
   L.box(0, 0, 25, 17, 325.8, 328.6);
   L.box(0, 0, 20, 15.6, 328.6, 331);
   for (const k of [1, -1]) {
@@ -338,7 +338,7 @@ function deck(L) {
 
 // the mooring mast: a glazed shaft between four stepped metal wings, the 101st and 102nd floors, and the antenna
 function mast(L) {
-  const M = { flood: 0.55, tint: 'cool' },
+  const M = { flood: 0.2, tint: 'cool' },
     metal = BRIGHT,
     glass = PANE,
     oct = [[5.1, -2.9], [5.1, 2.9], [2.9, 5.1], [-2.9, 5.1], [-5.1, 2.9], [-5.1, -2.9], [-2.9, -5.1], [2.9, -5.1]];
@@ -357,7 +357,7 @@ function mast(L) {
     // wings on the corners: three leaves, the thin one reaching furthest
     const g = r + Math.PI / 4,
       d = [Math.cos(g), Math.sin(g)];
-    for (const [w, x0, x1, h, f] of [[0.9, 9.6, 7.5, 360, 0.8], [2.1, 8.5, 6.8, 356, 0.6], [3.3, 7.5, 6.2, 351.5, 0.4]]) {
+    for (const [w, x0, x1, h, f] of [[0.9, 9.6, 7.5, 360, 0.62], [2.1, 8.5, 6.8, 356, 0.46], [3.3, 7.5, 6.2, 351.5, 0.33]]) {
       L.mat('metal', metal, { flood: f, tint: 'cool' });
       const o = [-d[1] * (w / 2), d[0] * (w / 2)],
         a = [d[0] * 3 - o[0], d[1] * 3 - o[1]],
@@ -371,7 +371,8 @@ function mast(L) {
       L.slab(a, [a[0] + d[0], a[1] + d[1]], w, out);
     }
   }
-  L.lathe(0, 0, [[361.8, 5.6], [363, 6.1], [363.6, 6.1], [363.6, 5.6]], 24, { smooth: false });
+  M.flood = 0.42;
+  L.mat('metal', metal, M).lathe(0, 0, [[361.8, 5.6], [363, 6.1], [363.6, 6.1], [363.6, 5.6]], 24, { smooth: false });
   // 101st floor
   L.mat('glow', glass).cyl(0, 0, 5.3, 363.6, 366.8, 24, 5.3, false);
   L.mat('metal', metal, M);
@@ -408,8 +409,8 @@ function antenna(L, n) {
 
 // the top as seen from miles away
 function farTop(L) {
-  const M = { flood: 0.6, tint: 'cool' };
-  L.mat('metal', BRIGHT, { flood: 0.55 });
+  const M = { flood: 0.46, tint: 'cool' };
+  L.mat('metal', BRIGHT, { flood: 0.5 });
   L.box(0, 0, 37.2, 20.6, 320, 326);
   L.box(0, 0, 25, 17, 326, 331);
   L.mat('metal', BRIGHT, M);

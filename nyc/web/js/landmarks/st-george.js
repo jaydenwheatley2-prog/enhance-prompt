@@ -201,7 +201,7 @@ function terminal(L) {
   // warm light along the ceiling behind the glass
   L.mat('glow', [150, 124, 84]).prism(grow(T, 0.06), 12.0, 12.3, { roof: false });
   // planted roof inside a parapet
-  L.mat('concrete', [92, 112, 58]).flat(grow(T, -0.4), 13.45, 'same');
+  L.mat('concrete', [98, 106, 70]).flat(grow(T, -0.4), 13.45, 'same');
   L.mat('metal', WHITE).prism(grow(T, 0.2), 13.2, 14, { roof: false });
   L.prism(grow(T, -0.1).reverse(), 13.2, 14, { roof: false });
   // columns below, mullions above
@@ -254,7 +254,7 @@ function terminal(L) {
       c = W.at(W.l / 2, 0, -s.back / 2);
     shed(L, c[0], c[1], s.back + 1.6, W.l + 1.2, 13.9, 17.4, W.rot - Math.PI / 2, 0.12);
     // glazed end wall lit from behind
-    L.mat('glow', [104, 92, 66]);
+    L.mat('glow', [66, 66, 58]);
     L.quad(W.at(1.4, 7.4, 0.09), W.at(W.l - 1.4, 7.4, 0.09), W.at(W.l - 1.4, 11.6, 0.09), W.at(1.4, 11.6, 0.09));
     L.mat('metal', WHITE);
     for (const y of [8.7, 10.3]) L.box(...W.at(W.l / 2, 0, 0.2).slice(0, 2), W.l - 2.6, 0.14, y, y + 0.12, W.rot);
@@ -291,7 +291,7 @@ function arch(L, W, R, S, H, y0) {
     const s = R + (R - 0.3) * Math.cos((Math.PI * i) / 16);
     out.push([s, Math.max(y0 + 0.02, top(s) - 0.15)]);
   }
-  L.mat('glow', [98, 94, 76]).slab(W.at(0, 0, 0.05), W.at(W.l, 0, 0.05), 0, out, [], { back: false });
+  L.mat('glow', [70, 71, 64]).slab(W.at(0, 0, 0.05), W.at(W.l, 0, 0.05), 0, out, [], { back: false });
   L.mat('metal', [228, 230, 226]);
   for (let i = 1; i < 12; i++) {
     const s = (2 * R * i) / 12;
@@ -381,7 +381,7 @@ function slips(L) {
       const a = r[i],
         b = r[i + 1],
         l = Math.hypot(b[0] - a[0], b[1] - a[1]),
-        n = Math.max(1, Math.round(l / 1.75));
+        n = Math.max(1, Math.round(l / 2.15));
       for (let k = 0; k < n; k++) P.push([0, 1, 2].map((j) => a[j] + ((b[j] - a[j]) * k) / n));
     }
     P.push(r[r.length - 1]);
@@ -847,7 +847,7 @@ function ballpark(L) {
     L.quad([...a[i + 1], 19.35], [...a[i], 19.35], [...a[i], 19.62], [...a[i + 1], 19.62]);
     L.quad([...b[i], 17.85], [...b[i + 1], 17.85], [...b[i + 1], 18.12], [...b[i], 18.12]);
   }
-  L.mat('glow', [150, 118, 74]);
+  L.mat('glow', [72, 66, 52]);
   for (let i = 0; i + 1 < part.length; i++) {
     const a = shift(part, 15.1);
     L.quad([...a[i + 1], 15.2], [...a[i], 15.2], [...a[i], 16.9], [...a[i + 1], 16.9]);
@@ -995,7 +995,7 @@ function farAway(L) {
   L.mat('concrete', [104, 106, 102]).prism(T, -1, 6.2, { roof: false });
   L.facade('glass', [120, 150, 146], { seed: 61 }).prism(T, 6.2, 12.6, { roof: false });
   L.mat('metal', WHITE).prism(T, 12.6, 14, { roof: false });
-  L.mat('concrete', [92, 112, 58]).flat(T, 13.6, 'same');
+  L.mat('concrete', [98, 106, 70]).flat(T, 13.6, 'same');
   L.mat('metal', LEAF);
   vault(L, 10.9, 13.2, 7.2, -47, 0.9, 8);
   L.mat('glow', [80, 76, 60]);

@@ -65,7 +65,7 @@ landmark({
 
 // ---------- walls of limestone piers with dark window strips between them ----------
 // flood light fades upwards from the setback at yb where the lamps stand
-const lampFade = (y, yb) => 0.16 + 0.5 * Math.exp(-Math.max(0, y - yb) / 48);
+const lampFade = (y, yb) => 0.16 + 0.42 * Math.exp(-Math.max(0, y - yb) / 48);
 const cuts = (y0, y1, step = FLOOR * 5) => {
   const c = [y0];
   for (let y = (Math.floor(y0 / step) + 1) * step; y < y1 - 4; y += step) if (y > y0 + 4) c.push(y);
@@ -143,15 +143,18 @@ function slab(L) {
           k = e;
         }
       };
+    // the pier on column line k. Where the wall ends it turns into a wide corner pier above the next setback
+    const edge = (k, v, lo, hi, next, west, foot) => {
+      if (!west && next >= hi) return pier(L, [U(k), v * s], n, 1.15, D, lo, hi + 1.5, foot);
+      const from = west ? lo : Math.max(lo, next),
+        inner = west === s > 0 ? 1 : 2;
+      if (from > lo + 1) pier(L, [U(k), v * s], n, 1.15, D, lo, from, foot);
+      pier(L, [U(k) + (west ? 0.875 - D : D - 0.875), v * s], n, 1.75, D, from, hi + 1.5, foot, inner);
+    };
     // shoulders
     run(VS, 0, 32, pod, shoulder, () => 40);
-    for (let k = 0; k <= 32; k++) {
-      const end = shoulder(k + 1) < shoulder(k),
-        w = k === 0 || end ? 1.75 : 1.15,
-        du = k === 0 ? w / 2 - D : end ? D - w / 2 : 0,
-        side = k === 0 ? 1 : end ? 2 : 3;
-      pier(L, [U(k) + du, VS * s], n, w, D, pod(k), shoulder(k) + 1.5, 40, s > 0 ? [0, 2, 1, 3][side] ^ 0 : side === 3 ? 3 : 3 - [0, 2, 1][side]);
-    }
+    for (let k = 0; k <= 32; k++)
+      edge(k, VS, pod(k), shoulder(k), k < 32 ? shoulder(k + 1) : 0, k === 0, 40);
     // the thin slab: west tail, east nose and everything above the shoulders
     run(VN, -7, 0, () => 43, () => 245, () => 43);
     run(VN, 0, 34, (k) => shoulder(k) || 11, (k) => thin(k), (k) => shoulder(k) || 11);
@@ -159,11 +162,7 @@ function slab(L) {
       const lo = k <= 0 ? (k < 0 ? 43 : 245) : k > 32 ? 11 : shoulder(k + 1) || 11,
         hi = k <= 0 ? 245 : k === 1 ? TOP : thin(k);
       if (k === 0 || hi - lo < 1) continue;
-      const west = k === -7 || k === 1,
-        east = k > 1 && thin(k + 1) < thin(k),
-        w = west || east ? 1.75 : 1.15,
-        du = west ? w / 2 - D : east ? D - w / 2 : 0;
-      pier(L, [U(k) + du, VN * s], n, w, D, lo, hi + 1.5, lo, 3);
+      edge(k, VN, lo, hi, k > 1 ? thin(k + 1) : hi, k === -7 || k === 1, lo);
     }
     // east and west ends of the shoulders
     let y = 11;
@@ -282,7 +281,7 @@ function portal(L) {
   L.box(F + 0.75, 0, 1.6, 19, -0.7, 0);
   L.box(F + 1.25, 0, 1.4, 19, -0.7, -0.08);
   // fluted jambs
-  for (const v of [-9, -8.75, -3.65, -3.2, 3.2, 3.65, 8.75, 9]) L.box(F + 0.06, v, 0.2, 0.16, 0, H - 0.6);
+  for (const v of [-9, -8.75, -3.65, -3.2, 3.2, 3.65, 8.75, 9]) L.box(F + 0.06, v, 0.2, 0.16, 0, 11.9);
   for (const [c, w] of bays) {
     const x = -25.1,
       h = w / 2;
@@ -304,7 +303,7 @@ function portal(L) {
     relief(L, x, c, h, c < 0 ? -1 : c > 0 ? 1 : 0);
   }
   L.mat('metal', GILT, { flood: 0.6, tint: 'gold' });
-  L.text('30 ROCKEFELLER PLAZA', [F + 0.08, -L.textWidth('30 ROCKEFELLER PLAZA', 0.62) / 2, 12.12], Math.PI / 2, 0.62, 0.045);
+  L.text('30 ROCKEFELLER PLAZA', [F + 0.1, -L.textWidth('30 ROCKEFELLER PLAZA', 0.62) / 2, 12.12], Math.PI / 2, 0.62, 0.06);
   L.light(-21, 0, 13, [1, 0.72, 0.4]);
   // clipped trees in tubs either side of the door
   for (const v of [-11.2, -14.4, 11.2, 14.4]) shrub(L, -24.4, v, L.ground(-24.4, v), 3.4);
@@ -453,7 +452,7 @@ function rink(L) {
       q = ice[(i + 1) % ice.length],
       P = out[i],
       Q = out[(i + 1) % ice.length];
-    L.mat('trim', [226, 228, 228], { flood: 0.4 });
+    L.mat('trim', [214, 216, 216], { flood: 0.13 });
     L.quad([...q, ICE], [...p, ICE], [...p, ICE + 0.62], [...q, ICE + 0.62]);
     L.quad([...P, ICE - 0.1], [...Q, ICE - 0.1], [...Q, ICE + 0.62], [...P, ICE + 0.62]);
     L.quad([...P, ICE + 0.62], [...Q, ICE + 0.62], [...q, ICE + 0.62], [...p, ICE + 0.62]);
@@ -473,12 +472,12 @@ function shrub(L, u, v, y, h) {
   L.mat('awning', PINE, { flood: 0.45, seed: 0 });
   L.lathe(u, v, [[y + 0.5, r * 0.7], [y + 0.75, r], [y + h, 0.02]], 9, { smooth: false });
   L.mat('glow', [255, 214, 140]);
-  const n = Math.round(h * 9);
+  const n = Math.round(h * 13);
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n,
       a = i * 2.4,
       q = r * (1 - t) + 0.05;
-    dot(L, u + Math.cos(a) * q, v + Math.sin(a) * q, y + 0.75 + (h - 0.8) * t, Math.cos(a), Math.sin(a), 0.03);
+    dot(L, u + Math.cos(a) * q, v + Math.sin(a) * q, y + 0.75 + (h - 0.8) * t, Math.cos(a), Math.sin(a), 0.02);
   }
 }
 // a small square light facing (c, s) on plan
@@ -491,7 +490,7 @@ function prometheus(L) {
   for (let i = -6; i <= 6; i++) {
     const h = Math.abs(i) < 4 ? 4.5 : Math.abs(i) < 5.5 ? 3.5 : 2.6,
       c = [[134, 62, 50], [126, 58, 48], [142, 68, 54]][(i + 9) % 3];
-    L.mat('stone', c, { flood: 0.55 }).box(-6, V0 + i * 2, 0.9, 1.96, -0.8, h);
+    L.mat('stone', c, { flood: 0.38 }).box(-6, V0 + i * 2, 0.9, 1.96, -0.8, h);
     L.mat('stone', [112, 52, 44], { flood: 0.4 }).box(-6.02, V0 + i * 2, 0.8, 2.02, -0.8, h - 0.06);
     L.mat('stone', [168, 86, 68], { flood: 0.4 }).box(-6, V0 + i * 2, 1.1, 2, h, h + 0.16, 0, true);
   }
@@ -506,14 +505,14 @@ function prometheus(L) {
   L.mat('trim', [206, 224, 232], { flood: 0.7, tint: 'cool' });
   for (let i = -5; i <= 5; i++) if (i) L.rod([-4.9, V0 + i * 1.12, y0 + 0.4], [-5.15, V0 + i * 1.12, y0 + 2.4 + (5 - Math.abs(i)) * 0.16], 0.07, 5, 0.02);
   // the mountain
-  L.mat('metal', [150, 108, 46], { flood: 0.55, tint: 'gold' });
+  L.mat('metal', [150, 108, 46], { flood: 0.35, tint: 'gold' });
   L.lathe(u, V0, [[y0 + 0.3, 1.9], [y0 + 0.9, 1.5], [y0 + 1.5, 0.95], [y0 + 2, 0.7], [y0 + 2.3, 0]], 7, { smooth: false });
   L.lathe(u, V0 + 1.3, [[y0 + 0.3, 1.2], [y0 + 1, 0.7], [y0 + 1.6, 0]], 6, { smooth: false });
   // the ring of the zodiac
   const cy = y0 + 4.05,
     R = 2.55,
     circle = (r, n) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.2832) * r, cy + Math.sin((i / n) * 6.2832) * r]);
-  L.mat('metal', GILT, { flood: 1, tint: 'gold' });
+  L.mat('metal', GILT, { flood: 0.42, tint: 'gold' });
   L.slab([u - 0.05, V0], [u - 0.05, V0 + 1], 0.34, circle(R, 40), [circle(R - 0.36, 40)]);
   for (let i = 0; i < 12; i++) {
     const a = (i + 0.5) * 0.5236;
@@ -664,7 +663,7 @@ function tree(L, tiers, fine) {
     L.rod([u, v, y], [u + Math.cos(i * G) * q * l, v + Math.sin(i * G) * q * l, y + z * l], 0.13, 4, 0.01);
   }
   L.bead(u, v, y);
-  for (const [a, b, c] of [[1, 0.35, 0.3], [0.35, 0.9, 0.45], [0.4, 0.5, 1], [1, 0.8, 0.45]].map((c) => c)) {
+  for (const [a, b, c] of [[1, 0.35, 0.3], [0.35, 0.9, 0.45], [0.4, 0.5, 1], [1, 0.8, 0.45]]) {
     const t = a * 7 + b * 3;
     L.light(u + Math.cos(t) * 5, v + Math.sin(t) * 5, 11, [a * 0.7, b * 0.7, c * 0.7]);
   }
@@ -727,48 +726,44 @@ function shrubBare(L, u, v, y, h) {
     dot(L, u + Math.cos(a) * q, v + Math.sin(a) * q, y + 0.2 + (h - 0.3) * t, Math.cos(a), Math.sin(a), 0.028);
   }
 }
-// a wire angel, 2.6 m tall, blowing a long horn up over the beds. f: +1 looks north, -1 looks south
+// a white angel of wire and gauze, 2.6 m tall, blowing a long horn up over the beds. f: +1 looks north, -1 looks south
 function angel(L, u, v, y, f) {
   const p = (x, z, h) => [u + x, v + z * f, y + h],
-    wire = (a, b, r = 0.018) => L.beam(a, b, r);
-  L.mat('trim', [246, 244, 236], { flood: 1 });
-  // skirt and sleeves
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283,
-      b = ((i + 1) / n) * 6.283,
-      c = Math.cos(a),
-      s = Math.sin(a);
-    wire(p(c * 0.12, s * 0.1, 1.7), p(c * 0.24, s * 0.2, 0.95));
-    wire(p(c * 0.24, s * 0.2, 0.95), p(c * 0.5, s * 0.42 - 0.08, 0.1));
-    wire(p(c * 0.5, s * 0.42 - 0.08, 0.1), p(Math.cos(b) * 0.5, Math.sin(b) * 0.42 - 0.08, 0.1));
-  }
-  L.ball(...((q) => [q[0], q[1], q[2]])(p(0, 0.06, 1.95)), 0.15, 7);
+    white = [246, 244, 236],
+    // wing outline: leading edge from the shoulder up and out, trailing tips falling back towards the waist
+    edge = (s, t) => p(s * (0.1 + 1.05 * Math.pow(t, 0.8)), -0.12 - 0.34 * t, 1.55 + 1.05 * Math.sin(t * 2.05)),
+    tip = (s, t) => p(s * (0.16 + 1.12 * t), -0.24 - 0.3 * t, 0.92 + 0.72 * t * t);
+  // gown and head
+  L.mat('trim', white, { flood: 0.3 });
+  L.lathe(u, v, [[y + 0.06, 0.5], [y + 0.5, 0.36], [y + 1.05, 0.2], [y + 1.25, 0.16], [y + 1.5, 0.2], [y + 1.68, 0.13], [y + 1.8, 0.06]], 11, { smooth: false });
+  const h = p(0, 0.05, 1.93);
+  L.ball(h[0], h[1], h[2], 0.14, 8);
   for (const s of [-1, 1]) {
-    wire(p(s * 0.14, 0, 1.62), p(s * 0.3, 0.32, 1.45), 0.03);
-    wire(p(s * 0.3, 0.32, 1.45), p(s * 0.05, 0.6, 1.98), 0.03);
-    // wings: a curved spine with feathers
-    const W = [[0.1, -0.1, 1.55], [0.5, -0.32, 2.25], [0.85, -0.42, 2.55], [1.02, -0.45, 2.3]];
-    for (let i = 0; i < 3; i++) wire(p(W[i][0] * s, W[i][1], W[i][2]), p(W[i + 1][0] * s, W[i + 1][1], W[i + 1][2]), 0.026);
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      wire(p(s * (0.2 + 0.8 * t), -0.16 - 0.28 * t, 1.75 + 0.75 * Math.sin(t * 1.9)), p(s * (0.16 + 0.62 * t), -0.3 - 0.2 * t, 0.85 + 0.62 * t), 0.02);
+    L.rod(p(s * 0.16, 0, 1.58), p(s * 0.3, 0.32, 1.42), 0.07, 5, 0.06);
+    L.rod(p(s * 0.3, 0.32, 1.42), p(s * 0.04, 0.6, 1.98), 0.06, 5, 0.03);
+    L.mat('trim', white, { flood: 0.55 });
+    for (let i = 0; i < 4; i++) L.beam(edge(s, i / 4), edge(s, (i + 1) / 4), 0.022);
+    L.mat('trim', white, { flood: 0.38 });
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9,
+        b = (i + 0.78) / 9;
+      L.quad(tip(s, a), tip(s, b), edge(s, b), edge(s, a));
     }
   }
-  L.mat('metal', GILT, { flood: 1, tint: 'gold' });
+  L.mat('metal', GILT, { flood: 0.5, tint: 'gold' });
+  L.lathe(h[0], h[1], [[h[2] + 0.17, 0.2], [h[2] + 0.2, 0.2], [h[2] + 0.2, 0.16]], 10, { smooth: false }); // halo
   L.rod(p(0, 0.22, 1.93), p(0, 1.5, 2.75), 0.022, 5, 0.03);
   L.rod(p(0, 1.5, 2.75), p(0, 1.72, 2.89), 0.03, 7, 0.17);
   // points of light on wings and hem
-  L.mat('glow', [255, 236, 200]);
+  L.mat('glow', [255, 232, 190]);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * 6.283,
-      q = p(Math.cos(a) * 0.52, Math.sin(a) * 0.44 - 0.08, 0.12);
-    dot(L, q[0], q[1], q[2], Math.cos(a), Math.sin(a) * f, 0.03);
+      q = p(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.12);
+    dot(L, q[0], q[1], q[2], Math.cos(a), Math.sin(a) * f, 0.025);
   }
   for (const s of [-1, 1])
-    for (let i = 0; i < 5; i++) {
-      const t = (i + 0.5) / 5,
-        q = p(s * (0.2 + 0.8 * t), -0.1 - 0.28 * t, 1.78 + 0.75 * Math.sin(t * 1.9));
-      dot(L, q[0], q[1], q[2], 0, f, 0.03);
+    for (let i = 0; i < 7; i++) {
+      const q = edge(s, (i + 0.5) / 7);
+      dot(L, q[0], q[1] + 0.04 * f, q[2], 0, f, 0.025);
     }
 }

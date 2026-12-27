@@ -13,10 +13,10 @@ const OUT = {
   fourTop: [[-1014.6, 64], [-1054.4, 28.8], [-1050.2, 27.2], [-1053.2, 21.6], [-1003.4, -6.2], [-989.4, 45.2], [-993.6, 46.4], [-991.2, 50.6]],
   fourPod: [[-1029.4, 72.2], [-991.2, 50.6], [-993.6, 46.4], [-989.4, 45.2], [-1003.4, -6.2], [-994, -11.8], [-966, 44], [-1026.2, 78.2]],
 };
-const GLASS1 = [196, 218, 236],
-  GLASS3 = [168, 192, 212],
+const GLASS1 = [214, 232, 246],
+  GLASS3 = [176, 200, 220],
   GLASS4 = [214, 224, 234],
-  GLASS7 = [186, 210, 230],
+  GLASS7 = [196, 218, 236],
   STEEL = [224, 230, 236];
 const GY = 0.8; // metres above the sea; everything below is measured from here, so no wall starts below zero
 
@@ -117,18 +117,18 @@ function hall(L, F, c, w, y0, y1, D, o = {}) {
   const s0 = c - w / 2,
     s1 = c + w / 2,
     p = F.p;
-  L.mat('stone', o.stone || [226, 224, 218], { flood: 0.35 });
+  L.mat('stone', o.stone || [206, 203, 196], { flood: 0.14, tint: 'cool' });
   L.quad(p(s0, -D, y0), p(s1, -D, y0), p(s1, -D, y1), p(s0, -D, y1));
   L.quad(p(s0, 0, y0), p(s0, -D, y0), p(s0, -D, y1), p(s0, 0, y1));
   L.quad(p(s1, -D, y0), p(s1, 0, y0), p(s1, 0, y1), p(s1, -D, y1));
   L.quad(p(s0, -D, y1), p(s1, -D, y1), p(s1, 0, y1), p(s0, 0, y1));
-  L.mat('stone', [150, 148, 146], { flood: 0.2 });
+  L.mat('stone', [132, 130, 128], { flood: 0.08, tint: 'cool' });
   L.quad(p(s0, 0.6, y0), p(s1, 0.6, y0), p(s1, -D, y0), p(s0, -D, y0));
   L.mat('glow', [178, 160, 132]);
   const n = Math.max(2, Math.round(w / 5));
   for (let i = 0; i < n; i++) F.box(s0 + (w * (i + 0.5)) / n, -D / 2, 0.5, D * 0.7, y1 - 0.16, y1 - 0.04);
   F.box(c, -D + 0.12, w * 0.94, 0.08, y0 + 3.4, y0 + 3.55);
-  L.mat('wood', [120, 88, 60]).mat('stone', [70, 72, 76]);
+  L.mat('stone', [70, 72, 76]);
   F.box(c, -D + 1.7, Math.min(7, w * 0.4), 0.9, y0, y0 + 1.15);
   // glazing bars
   L.mat('metal', [196, 202, 208], { flood: 0.2, tint: 'cool' });
@@ -152,7 +152,7 @@ function hall(L, F, c, w, y0, y1, D, o = {}) {
   }
   const g = F.at(c, 4),
     h = F.at(c, -D / 2);
-  L.light(...g, Math.max(9, w * 0.75), [0.9, 0.82, 0.66]).light(...h, w * 0.6, [1, 0.92, 0.78]);
+  L.light(...g, Math.max(9, w * 0.6), [0.5, 0.45, 0.36]).light(...h, Math.min(14, w * 0.5), [0.42, 0.38, 0.31]);
 }
 // a landing with steps on three sides, down to whatever the ground is
 function landing(L, F, c, w, y0) {
@@ -206,7 +206,7 @@ function one(L, far) {
     q(b, t2, t2, n, u + l / 2, u + l);
   }
   // stainless edges
-  L.mat('metal', [236, 241, 246], { flood: 0.14, tint: 'cool' });
+  L.mat('cable', [246, 250, 255], { flood: 0.14, tint: 'cool' });
   const e = far ? 0.62 : 0.4;
   for (let i = 0; i < 4; i++) {
     const c = [...C[(i + 1) % 4], P];
@@ -245,7 +245,6 @@ function podium(L, C, F, P, far) {
     // steel slats behind the fins
     L.mat('metal', [112, 124, 136], { flood: 0.45, tint: 'cool' });
     frontWall(L, S, lo, P, c, w, y0, y1, F);
-    L.mat('metal', [176, 184, 192], { flood: 0.3, tint: 'cool' });
     // 13 rows of glass fins, 4 m tall and 60 cm deep, each turned a little differently so the wall ripples
     L.mat('metal', [206, 222, 234], { flood: 0.5, tint: 'cool' });
     for (let r = -1; r < 13; r++) {
@@ -384,7 +383,7 @@ function seven(L, far) {
   L.facade('glass', GLASS7, { seed: 34 });
   walls(L, P, Y, T, F);
   if (far) {
-    L.mat('metal', [168, 180, 194], { flood: 0.8, tint: 'blue' });
+    L.mat('metal', [190, 190, 184], { flood: 0.34, tint: 'blue' });
     walls(L, P, lo, Y, F);
     L.mat('concrete', [120, 126, 130]).flat(P, T - 0.5, 'same');
     return;
@@ -400,11 +399,11 @@ function seven(L, far) {
       w = 40,
       y0 = span(L, S.at(c - w / 2, 0), S.at(c + w / 2, 0), 2)[1] + 0.15,
       y1 = y0 + 13.5;
-    L.mat('metal', [150, 164, 182], { flood: 0.75, tint: 'blue' });
+    L.mat('metal', [186, 186, 178], { flood: 0.32, tint: 'blue' });
     if (door) frontWall(L, S, lo, Y, c, w, y0, y1, F);
     else pane(L, P[i], P[(i + 1) % 4], lo, Y);
     const n = Math.round(S.l / 1.55);
-    L.mat('metal', [206, 214, 224], { flood: 0.6, tint: 'blue' });
+    L.mat('metal', [214, 222, 232], { flood: 0.34, tint: 'cool' });
     for (let k = 0; k <= n; k++) {
       const s = (k / n) * S.l;
       const bot = door && Math.abs(s - c) < w / 2 + 0.3 ? y1 + 0.4 : lo;
@@ -453,14 +452,21 @@ function three(L, far) {
     yP = F + 76,
     lo = Math.min(under(L, A), under(L, S), under(L, N), under(L, D));
   L.facade('glass', GLASS3, { seed: 27 });
-  walls(L, A, lo, T, lo);
+  const E2 = along(L, A[2], A[3]),
+    yE = span(L, A[2], A[3], 2)[1] + 0.15;
+  if (far) walls(L, A, lo, T, lo);
+  else {
+    walls(L, A, yE + 6, T, lo);
+    walls(L, A, lo, yE + 6, lo, 2);
+    frontWall(L, E2, lo, yE + 6, E2.l / 2, E2.l - 6, yE, yE + 5, lo);
+  }
   walls(L, S, lo, yS, lo);
   walls(L, N, lo, yN, lo);
   if (far) {
     walls(L, D, lo, yP, lo);
     L.mat('concrete', [122, 128, 132]);
     for (const [P, y] of [[A, T], [S, yS], [N, yN], [D, yP]]) L.flat(P, y - 0.4, 'same');
-    L.mat('metal', STEEL, { flood: 0.3, tint: 'cool' });
+    L.mat('cable', STEEL, { flood: 0.16, tint: 'cool' });
     braces(L, A[0], A[1], yP, T, 7, 0.7);
     braces(L, A[2], A[3], yP, T, 7, 0.7);
     return;
@@ -474,14 +480,10 @@ function three(L, far) {
   hall(L, G, c, 28, y0, y0 + 14, 9);
   landing(L, G, c, 28, y0);
   // shops towards Church Street
-  const E2 = along(L, A[2], A[3]),
-    yE = span(L, A[2], A[3], 2)[1] + 0.15;
-  L.mat('metal', STEEL, { flood: 0.25, tint: 'cool' });
+  hall(L, E2, E2.l / 2, E2.l - 6, yE, yE + 5, 7, { canopy: false });
+  landing(L, E2, E2.l / 2, E2.l - 6, yE);
+  L.mat('cable', STEEL, { flood: 0.16, tint: 'cool' });
   E2.box(E2.l / 2, 1.5, E2.l - 2, 3, yE + 5.4, yE + 5.8);
-  for (let k = 0; k <= 8; k++) E2.box(1.5 + (k / 8) * (E2.l - 3), 0.25, 0.3, 0.5, lo, yE + 5.4);
-  L.mat('glow', [150, 128, 96]);
-  for (let k = 0; k < 8; k++) E2.box(1.5 + ((k + 0.5) / 8) * (E2.l - 3), 0.1, 3.2, 0.1, yE + 0.5, yE + 4.6);
-  L.light(...E2.at(E2.l / 2, 5), 16, [0.9, 0.78, 0.55]);
   // roofs, and terraces on floors 17, 60 and 76
   crown(L, D, yP - 1.2, yP, [168, 164, 154]);
   crown(L, S, yS - 1.2, yS, [168, 164, 154]);
@@ -492,7 +494,7 @@ function three(L, far) {
   L.mat('stone', [74, 104, 60]);
   for (let k = 0; k < 9; k++) G.box(5 + k * 6, -3, 3.6, 1.3, yP - 1.2, yP - 0.1 + (k % 3) * 0.35);
   // stainless frame
-  L.mat('metal', STEEL, { flood: 0.32, tint: 'cool' });
+  L.mat('cable', STEEL, { flood: 0.16, tint: 'cool' });
   braces(L, A[0], A[1], yP, T, 7, 0.5);
   braces(L, A[2], A[3], yP, T, 7, 0.5);
   braces(L, A[2], A[3], yE + 5.8, yP, 2, 0.5);
@@ -520,7 +522,10 @@ function four(L, far) {
     return;
   }
   walls(L, A, lo, yP, lo, 0);
-  walls(L, D, lo, yP, lo, 6);
+  const H = along(L, D[5], D[6]),
+    yE = span(L, H.at(H.l / 2 - 20, 0), H.at(H.l / 2 + 20, 0), 2)[1] + 0.15;
+  walls(L, D, lo, yP, lo, 5);
+  frontWall(L, H, lo, yP, H.l / 2, 40, yE, yE + 5, lo);
   // the lobby looks at the memorial
   const G = along(L, A[0], A[1]),
     c = G.l / 2,
@@ -528,16 +533,11 @@ function four(L, far) {
   frontWall(L, G, lo, yP, c, 32, y0, y0 + 14, lo);
   hall(L, G, c, 32, y0, y0 + 14, 9, { stone: [84, 86, 90] });
   landing(L, G, c, 32, y0);
-  const E2 = along(L, D[6], D[7]),
-    H = along(L, D[5], D[6]),
-    yE = span(L, H.at(H.l / 2 - 9, 0), H.at(H.l / 2 + 9, 0), 2)[1] + 0.15;
-  L.facade('glass', GLASS4, { seed: 101 });
-  pane(L, D[6], D[7], lo, yP, 6);
-  L.mat('metal', STEEL, { flood: 0.25, tint: 'cool' });
+  hall(L, H, H.l / 2, 40, yE, yE + 5, 8, { canopy: false });
+  landing(L, H, H.l / 2, 40, yE);
+  const E2 = along(L, D[6], D[7]);
+  L.mat('cable', STEEL, { flood: 0.16, tint: 'cool' });
   for (const S of [E2, H]) S.box(S.l / 2, 1.1, S.l - 3, 2.2, yE + 5.2, yE + 5.5);
-  L.mat('glow', [150, 130, 100]);
-  for (let k = 0; k < 10; k++) H.box(4 + ((k + 0.5) / 10) * (H.l - 8), 0.08, 4, 0.08, yE + 0.4, yE + 4.7);
-  L.light(...H.at(H.l / 2, 5), 20, [0.9, 0.8, 0.6]);
   // roofs: the step where the parallelogram turns into a trapezoid, and the top
   crown(L, D, yP - 1, yP);
   crown(L, [A[0], A[1], U[0]], Y - 1.2, Y, [150, 152, 150]);

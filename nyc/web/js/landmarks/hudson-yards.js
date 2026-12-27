@@ -11,7 +11,7 @@ landmark({
   range: 1500,
   clear: [
     // the Vessel
-    [[-190, 4857], [-174, 4857], [-174, 4872], [-190, 4872]],
+    { poly: [[-190, 4857], [-174, 4857], [-174, 4872], [-190, 4872]], open: true },
     // 30 Hudson Yards, tower and base
     [[-104, 4883], [-88, 4874], [-48, 4850], [-8, 4840], [10, 4873], [4, 4884], [-28, 4902], [-80, 4926], [-100, 4896]],
     // 10 Hudson Yards
@@ -31,9 +31,9 @@ landmark({
   far(L) {
     thirty(L, false);
     ten(L, false);
-    L.mat('copper', [176, 104, 66]);
+    L.mat('cable', [192, 128, 98], { flood: 0.13 });
     L.lathe(0, 0, [0, 0.12, 0.35, 0.65, 1].map((t) => [t * 45, foot(t * 45)]), 12, { smooth: false });
-    L.mat('cable', [226, 231, 235], { flood: 0.35, tint: 'cool' });
+    L.mat('awning', [240, 244, 248], { flood: 0.2, tint: 'cool' });
     const a = L.rect(-71.5, -8.6, 44.2, 47.8);
     L.prism(a, 0, 27, { roof: false }).loft(a, 27, L.rect(-71.5, -8.6, 32, 36), 37, { roof: 'same' });
     L.facade('glass', [92, 100, 106]).prism(L.rect(-72, 32.7, 41, 34.6), 0, 31);
@@ -198,8 +198,8 @@ function thirty(L, near) {
     ];
   tower(L, Q, roof, { ...look, seed: 88 }, near);
   if (near) {
-    band(L, P, 140, 146, [92, 100, 108]);
-    band(L, P, 312, 318, [92, 100, 108]);
+    band(L, P, 140, 146, [140, 150, 158]);
+    band(L, P, 312, 318, [140, 150, 158]);
     crownLines(L, top, crown.n, 9, [112, 124, 146]);
     // entrance canopy on 10th Avenue
     L.mat('metal', [196, 200, 204]).prism([[88, -163], [104, -148], [109, -153], [109, -164], [98, -169]], 9.4, 10.2, { bottom: true });
@@ -300,7 +300,7 @@ function ten(L, near) {
   tower(L, wing, wingRoof, { ...look, seed: 27 }, near);
   tower(L, low, lowRoof, { ...look, seed: 190 }, near);
   if (!near) return;
-  band(L, P, 170, 175, [92, 100, 108]);
+  band(L, P, 170, 175, [140, 150, 158]);
   crownLines(L, top, crown.n, 8, [112, 124, 146]);
 }
 
@@ -309,16 +309,16 @@ function ten(L, near) {
 // inner lane, so every opening is a honeycomb cell: 154 flights in all, with a gap at the foot to walk in through.
 const ROWS = 13,
   RISE = 3.46,
-  LANE = 0.9,
-  HALF = 0.82;
+  LANE = 1.05,
+  HALF = 0.97;
 const foot = (y) => 7.5 + 15.5 * Math.pow(Math.max(0, y) / 45, 0.72); // outside radius at height y
 function vessel(L) {
-  const COPPER = [186, 108, 68],
+  const COPPER = [196, 130, 100],
     DARK = [58, 54, 54],
     RAIL = [150, 156, 160];
   const node = (k, i) => {
     const g = -Math.PI / 2 + ((i + (k % 2) / 2) * Math.PI) / 3,
-      r = foot(k * RISE) - 1.85,
+      r = foot(k * RISE) - 2.15,
       n = [Math.cos(g), Math.sin(g)],
       hl = Math.max(0.45, Math.min(3, (r * 0.5236 - 5) / 2)),
       y = k * RISE;
@@ -338,24 +338,26 @@ function vessel(L) {
     }
   // round base
   L.mat('stone', [120, 116, 112]).cyl(0, 0, 7.9, -1.2, 0.02, 36);
-  L.mat('copper', COPPER).lathe(0, 0, [[-1, 8.05], [0.12, 8.05], [0.12, 7.75], [0, 7.75]], 36);
+  L.mat('cable', COPPER, { flood: 0.13 }).lathe(0, 0, [[-1, 8.05], [0.12, 8.05], [0.12, 7.75], [0, 7.75]], 36);
   L.light(0, 0, 17, [1, 0.62, 0.36]);
 }
 function landing(L, N, copper, dark, rail) {
-  const w = 1.8,
+  const w = 2.1,
     q = N.hl,
     P = [[-q, -w], [0, -w - 0.5], [q, -w], [q, w], [0, w + 0.7], [-q, w]],
     at = (p, h) => N.at(p[0], p[1], h),
     up = [0, 0, 1],
-    keel = N.at(0, 0.1, -1.05);
+    keel = N.at(0, 0.1, -1.5);
   L.mat('concrete', dark);
   L.flat(P.map((p) => at(p, 0).slice(0, 2)), N.y, 'same');
-  L.mat('copper', copper);
+  const lit = (f) => L.mat('cable', copper, { flood: f });
   P.forEach((p, i) => {
     const r = P[(i + 1) % 6],
       o = sub(at([(p[0] + r[0]) / 2, (p[1] + r[1]) / 2], 0), at([0, 0], 0));
-    skin(L, at(p, -0.5), at(r, -0.5), at(r, 0.1), at(p, 0.1), o);
-    skin3(L, at(p, -0.5), at(r, -0.5), keel, [0, 0, -1]);
+    lit(0.07);
+    skin(L, at(p, -0.75), at(r, -0.75), at(r, 0.14), at(p, 0.14), o);
+    lit(0.2);
+    skin3(L, at(p, -0.75), at(r, -0.75), keel, [0, 0, -1]);
   });
   for (const e of [[0, 1], [1, 2], [3, 4], [4, 5]]) {
     const [a, b] = e.map((i) => P[i]);
@@ -363,6 +365,7 @@ function landing(L, N, copper, dark, rail) {
     L.B.base = Math.round((N.y + 0.1) * 10) / 10;
     L.B.top = L.B.base + 1;
     L.quad(at(a, 0.08), at(b, 0.08), at(b, 1.08), at(a, 1.08));
+    L.quad(at(b, 0.08), at(a, 0.08), at(a, 1.08), at(b, 1.08));
     L.mat('metal', rail).beam(at(a, 1.12), at(b, 1.12), 0.045);
   }
 }
@@ -384,19 +387,21 @@ function flight(L, A, B, s, copper, dark, rail) {
     skin(L, p, q, [q[0], q[1], q[2] + h], [p[0], p[1], p[2] + h], back);
     skin(L, at(f, -HALF, h), at(f, HALF, h), [...at(g, HALF, 0).slice(0, 2), q[2] + h], [...at(g, -HALF, 0).slice(0, 2), p[2] + h], [0, 0, 1]);
   }
-  L.mat('copper', copper);
   for (const o of [-1, 1]) {
     const out = [A.n[0] * o, A.n[1] * o, 0];
-    skin(L, at(0, o * HALF, -0.42), at(1, o * HALF, -0.42), at(1, o * HALF, 0.3), at(0, o * HALF, 0.3), out);
-    skin(L, at(0, o * HALF, -0.42), at(1, o * HALF, -0.42), at(1, 0, -0.74), at(0, 0, -0.74), [0, 0, -1]);
+    L.mat('cable', copper, { flood: 0.07 });
+    skin(L, at(0, o * HALF, -0.68), at(1, o * HALF, -0.68), at(1, o * HALF, 0.34), at(0, o * HALF, 0.34), out);
+    L.mat('cable', copper, { flood: 0.2 });
+    skin(L, at(0, o * HALF, -0.68), at(1, o * HALF, -0.68), at(1, 0, -1.15), at(0, 0, -1.15), [0, 0, -1]);
   }
   L.mat('metal', rail);
   for (const o of [-1, 1]) {
     L.beam(at(0, o * HALF, 1.18), at(1, o * HALF, 1.18), 0.045);
     for (let i = 1; i < 7; i++) {
-      const p = at(i / 7, o * HALF, 0.3),
-        q = at(i / 7 + 0.012, o * HALF, 0.3);
-      L.quad(p, q, [q[0], q[1], q[2] + 0.88], [p[0], p[1], p[2] + 0.88]);
+      const p = at(i / 7, o * HALF, 0.34),
+        q = at(i / 7 + 0.012, o * HALF, 0.34);
+      L.quad(p, q, [q[0], q[1], q[2] + 0.84], [p[0], p[1], p[2] + 0.84]);
+      L.quad(q, p, [p[0], p[1], p[2] + 0.84], [q[0], q[1], q[2] + 0.84]);
     }
   }
 }
@@ -473,8 +478,8 @@ function shed(L) {
     Y = [0, 9, 18, 27, 37],
     IN = 6.2,
     N = 4,
-    FILM = [226, 231, 235],
-    STEEL = [138, 144, 150],
+    FILM = [250, 252, 254],
+    STEEL = [182, 188, 194],
     bars = [];
   // the wall seen from outside runs left to right from a to b; the top row leans in to the roof
   const side = (a, b, n) => {
@@ -488,8 +493,9 @@ function shed(L) {
       nw = [n[0], n[1], 0],
       ns = unit([n[0] * (Y[4] - Y[3]), n[1] * (Y[4] - Y[3]), IN]),
       cell = (pts, m, h) => {
-        L.mat('cable', FILM, { flood: 0.4, tint: 'cool' });
+        L.mat('awning', FILM, { flood: h > 1 ? 0.2 : 0.13, tint: 'cool' });
         puff(L, pts, m, h);
+        puff(L, pts.slice().reverse(), m.map((x) => -x), h * 0.4);
       },
       j = (i) => (i + 0.5) / N,
       g = (i) => i / N;
@@ -511,7 +517,7 @@ function shed(L) {
     cell([at(4, 1), at(4, j(N - 1)), at(3, 1)], ns, 0.6);
     bars.push([at(4, j(N - 1)), at(4, 1), 0.34], [at(1, 0), at(3, 0), 0.36], [at(3, 0), at(4, 0), 0.34], [at(0, 0), at(1, 0), 0.36]);
     // the big glass doors behind the legs, lit from the hall inside
-    L.facade('modern', [120, 128, 134], { seed: 33 });
+    L.facade('glass', [168, 178, 184], { seed: 33 });
     const o = (p) => [p[0] - n[0] * 0.7, p[1] - n[1] * 0.7];
     L.B.base = 0;
     L.B.top = 9;
@@ -527,7 +533,7 @@ function shed(L) {
   L.mat('concrete', [186, 190, 192]).flat(rf, Y[4] - 0.1, 'same');
   L.mat('steel', STEEL);
   for (let i = 1; i < 6; i++) L.beam([U0 + IN, V0 + IN + i * 7, Y[4]], [U1 - IN, V0 + IN + i * 7, Y[4]], 0.3);
-  L.mat('cable', [196, 201, 205], { flood: 0.2, tint: 'cool' });
+  L.mat('awning', [225, 229, 232], { flood: 0.13, tint: 'cool' });
   L.slab([U1, V1], [U0, V1], 0.4, [[0, 9], [44.2, 9], [44.2, 27], [44.2 - IN, 37], [IN, 37], [0, 27]]);
   // wheels 1.8 m across on rails beside the hall
   for (const u of [U0, U1]) {

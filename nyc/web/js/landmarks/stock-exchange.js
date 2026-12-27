@@ -221,9 +221,7 @@ function corinthian(L, u, v, r, y0, y1, o = {}) {
 function doric(L, u, v, r, y0, y1) {
   const top = r * 0.79,
     ye = y1 - 0.92;
-  const m = y0 + (ye - y0) * 0.45;
-  L.loft(flutes(u, v, r, 20, 0.925), y0, flutes(u, v, r * 0.93, 20, 0.925), m);
-  L.loft(flutes(u, v, r * 0.93, 20, 0.925), m, flutes(u, v, top, 20, 0.925), ye);
+  L.loft(flutes(u, v, r, 20, 0.925), y0, flutes(u, v, top, 20, 0.925), ye);
   L.lathe(
     u,
     v,
@@ -605,8 +603,8 @@ function tree(L, u, v, h) {
     [60, 200, 90],
     [90, 140, 255],
   ];
-  for (let i = 0; i < 330; i++) {
-    const t = 1 - Math.sqrt(1 - (i + 0.5) / 345),
+  for (let i = 0; i < 280; i++) {
+    const t = 1 - Math.sqrt(1 - (i + 0.5) / 293),
       f = t * tiers,
       a = y0 + ((h - 2) * f) / tiers,
       e = (rad(y0 + ((h - 2) * Math.floor(f)) / tiers) * (1 - (f % 1) * 0.36) + 0.04) * (0.93 + rnd() * 0.05),

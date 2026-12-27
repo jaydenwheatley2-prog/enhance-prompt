@@ -4,14 +4,14 @@
 const MUSEUM = [[-68, -93], [-39, -91], [-39, -87], [17, -87], [17, -101], [55, -101], [55, -93], [65, -93], [65, -87], [112, -87], [117, -65], [117, -19], [113, 50], [96, 84], [60, 70], [46, 86], [33, 94], [18, 105], [-39, 106], [-60, 109], [-67, 117], [-74, 110], [-66, 85], [-62, 36], [-73, 30], [-68, 9], [-73, -12], [-62, -30], [-66, -85]];
 const SANREMO = [[-364.5, -112.8], [-303, -112.8], [-303, -70.9], [-320.5, -70.9], [-320.5, -74.1], [-328.8, -74.1], [-328.8, -86.9], [-320, -86.9], [-320, -96.2], [-347.7, -96.2], [-347.7, -87.5], [-338.4, -87.5], [-338.4, -71.4], [-346.7, -71.4], [-346.7, -67.7], [-364.5, -67.7]];
 const DAK = [-526.5, -463.3, -113.5, -52]; // u from, to, v from, to
-const GRANITE = [205, 194, 180],
-  PINK = [178, 132, 112],
-  PINKTRIM = [142, 96, 80],
+const GRANITE = [222, 210, 197],
+  PINK = [176, 146, 128],
+  PINKTRIM = [138, 104, 90],
   CREAM = [212, 194, 160],
   LIME = [208, 198, 176],
-  BUFF = [196, 164, 112],
+  BUFF = [196, 170, 124],
   SAND = [156, 138, 108],
-  COPPER = [104, 150, 130],
+  COPPER = [112, 138, 124],
   BRONZE = [92, 72, 46],
   IRON = [34, 36, 38];
 const map = ([u, v]) => [2180 + u * Math.cos(1.066) - v * Math.sin(1.066), 7889 + u * Math.sin(1.066) + v * Math.cos(1.066)];
@@ -27,20 +27,57 @@ function frame(a, b) {
     y = (b[1] - a[1]) / l;
   return { a, b, l, rot: Math.atan2(y, x), p: (s, o = 0, h) => (h === undefined ? [a[0] + x * s + y * o, a[1] + y * s - x * o] : [a[0] + x * s + y * o, a[1] + y * s - x * o, h]) };
 }
-const fbox = (L, f, s0, s1, o0, o1, y0, y1, bottom) => L.box(...f.p((s0 + s1) / 2, (o0 + o1) / 2), s1 - s0, o1 - o0, y0, y1, f.rot, bottom);
 const fquad = (L, f, s0, s1, o, y0, y1) => L.quad(f.p(s0, o, y0), f.p(s1, o, y0), f.p(s1, o, y1), f.p(s0, o, y1));
+// a block standing against a wall; its back is left out unless it stands free
+function fbox(L, f, s0, s1, o0, o1, y0, y1, bottom) {
+  if (o0 >= 2) return L.box(...f.p((s0 + s1) / 2, (o0 + o1) / 2), s1 - s0, o1 - o0, y0, y1, f.rot, bottom);
+  fquad(L, f, s0, s1, o1, y0, y1);
+  L.quad(f.p(s0, o0, y0), f.p(s0, o1, y0), f.p(s0, o1, y1), f.p(s0, o0, y1));
+  L.quad(f.p(s1, o1, y0), f.p(s1, o0, y0), f.p(s1, o0, y1), f.p(s1, o1, y1));
+  L.quad(f.p(s0, o1, y1), f.p(s1, o1, y1), f.p(s1, o0, y1), f.p(s0, o0, y1));
+  if (bottom) L.quad(f.p(s0, o0, y0), f.p(s1, o0, y0), f.p(s1, o1, y0), f.p(s0, o1, y0));
+  return L;
+}
+// row of brackets under a cornice: front, two sides and the underside
+function brackets(L, f, s0, s1, gap, o0, o1, w, y0, y1) {
+  const n = Math.round((s1 - s0) / gap);
+  for (let i = 0; i < n; i++) {
+    const a = s0 + ((i + 0.5) * (s1 - s0)) / n - w / 2,
+      b = a + w;
+    fquad(L, f, a, b, o1, y0, y1);
+    L.quad(f.p(a, o0, y0), f.p(a, o1, y0), f.p(a, o1, y1), f.p(a, o0, y1));
+    L.quad(f.p(b, o1, y0), f.p(b, o0, y0), f.p(b, o0, y1), f.p(b, o1, y1));
+    L.quad(f.p(a, o0, y0), f.p(b, o0, y0), f.p(b, o1, y0), f.p(a, o1, y0));
+  }
+}
 const oblong = (l, y0, y1) => [[0, y0], [l, y0], [l, y1], [0, y1]];
-// window glass: some rooms lit, the rest dark and a little shiny
+// window glass: some rooms with blinds that light up at night, the rest dark and a little shiny
+const lamplit = (L, rgb = [122, 108, 88], flood = 1) => L.mat('metal', rgb, { flood, tint: 'warm' });
 const pane = (L, lit = 0.3) => {
   const r = rnd();
-  if (r < lit) L.mat('glow', [[96, 68, 36], [84, 62, 38], [78, 48, 24]][(r * 1000) % 3 | 0]);
+  if (r < lit) lamplit(L, [[122, 108, 88], [104, 94, 80], [134, 112, 82]][(r * 1000) % 3 | 0]);
   else L.mat('metal', [36, 41, 46]);
 };
-const rail = (L, f, s0, s1, o, y) => {
-  L.mat('bars', IRON, { base: y, top: y + 1 });
-  fquad(L, f, s0, s1, o, y, y + 1);
+const rail = (L, f, s0, s1, o, y, street) => {
+  if (street) {
+    L.mat('bars', IRON, { base: y, top: y + 1 });
+    fquad(L, f, s0, s1, o, y, y + 1);
+    return;
+  }
+  // high up, two flat bars read better than pickets too fine to draw
+  L.mat('metal', IRON);
+  fquad(L, f, s0, s1, o, y + 0.88, y + 1);
+  fquad(L, f, s0, s1, o, y + 0.4, y + 0.48);
 };
-// half ring of stone standing on a wall face: hoods over arches, ribs in a vault
+// moulding round the top of an arch: its face and outer edge
+function hood(L, f, c, y, r0, r1, o, d, n = 6) {
+  const q = (r, i, k) => f.p(c + r * Math.cos((i / n) * Math.PI), k, y + r * Math.sin((i / n) * Math.PI));
+  for (let i = 0; i < n; i++) {
+    L.quad(q(r0, i, o), q(r1, i, o), q(r1, i + 1, o), q(r0, i + 1, o));
+    L.quad(q(r1, i, o), q(r1, i, o - d), q(r1, i + 1, o - d), q(r1, i + 1, o));
+  }
+}
+// half ring of stone with an inner edge too: ribs in a vault
 function archBand(L, f, c, y, r0, r1, o, d, n = 10) {
   const out = [];
   for (let i = 0; i <= n; i++) out.push([c + r1 * Math.cos((i / n) * Math.PI), y + r1 * Math.sin((i / n) * Math.PI)]);
@@ -120,7 +157,7 @@ landmark({
     L.mat('slate', [90, 80, 76], { seed: 201 });
     L.gable(-51, 9, 196, 23, 25.5, 35, Math.PI / 2, 0.1);
     for (const [u, v, r] of [[-68, -93, 7], [-68, 110.4, 7], [-68.6, 30.6, 5], [-68.6, -12.4, 5]]) cone(u, v, r, 0, 30, 46);
-    L.mat('trim', [236, 240, 246], { flood: 1, tint: 'cool' }).ball(102.5, -42, 15.7, 13.4, 12);
+    L.mat('trim', [236, 240, 246], { flood: 0.42, tint: 'cool' }).ball(102.5, -42, 15.7, 13.4, 12);
     const c = L.rect(102.5, -42, 29, 29);
     L.mat('steel', [170, 180, 190]).flat(c, 30, 'same');
     for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
@@ -130,7 +167,7 @@ landmark({
     L.facade('brownstone', CREAM, { seed: 180 }).prism(SANREMO, 0, 50, { base: 0 }).prism(L.rect(-333.7, -103, 57, 15), 50, 57, { base: 0 });
     for (const u of [-354, -313.5]) {
       L.facade('brownstone', CREAM, { seed: 180, flood: 0.1 }).prism(L.rect(u, -101.5, 16.5, 18), 50, 91, { base: 0 });
-      L.mat('stone', LIME, { flood: 0.7, tint: 'warm' });
+      L.mat('stone', LIME, { flood: 0.27, tint: 'warm' });
       L.box(u, -101.5, 11, 12, 91, 98);
       L.cyl(u, -101.5, 4.6, 98, 110, 8);
       L.mat('copper', COPPER).lathe(u, -101.5, [[110, 3.2], [114, 2.4], [118, 1], [122, 0]], 8);
@@ -165,17 +202,17 @@ function memorial(L) {
   // wall with the great arch, barrel vault behind it
   L.slab(f.a, f.b, 7.6, [[0, 1], [f.l, 1], [f.l, 21], [0, 21]], [L.opening(m, 11.2, 1.8, 19.8, 'round', 20)], { back: false });
   const sp = 19.8 - 5.6;
-  for (let i = 0; i < 5; i++) archBand(L, f, m, sp, 5.32, 5.62, -0.7 - i * 1.45, 0.45, 16);
+  for (let i = 0; i < 4; i++) archBand(L, f, m, sp, 5.32, 5.62, -0.7 - i * 1.75, 0.45, 12);
   for (let i = 1; i < 10; i++) {
     const t = (i / 10) * Math.PI;
     L.beam(f.p(m + 5.5 * Math.cos(t), -0.5, sp + 5.5 * Math.sin(t)), f.p(m + 5.5 * Math.cos(t), -7, sp + 5.5 * Math.sin(t)), 0.16);
   }
-  archBand(L, f, m, sp, 5.62, 6.5, 0.16, 0.2, 20);
-  archBand(L, f, m, sp, 6.5, 6.75, 0.28, 0.3, 20);
+  hood(L, f, m, sp, 5.6, 6.5, 0.16, 0.2, 20);
+  hood(L, f, m, sp, 6.5, 6.75, 0.28, 0.3, 20);
   L.slab(f.p(0, 0.5), f.p(f.l, 0.5), 0.6, [[m - 0.6, 19.4], [m + 0.6, 19.4], [m + 0.85, 21], [m - 0.85, 21]]);
   for (const k of [-1, 1]) L.box(C + k * 5.55, -96.9, 0.5, 7.5, sp - 0.7, sp, 0, true);
   // bronze and glass screen at the back of the vault
-  L.mat('glow', [92, 66, 38]);
+  lamplit(L, [128, 104, 72]);
   L.slab(f.p(0, -7), f.p(f.l, -7), 0, L.opening(m, 11.4, F, 19.9, 'round', 20), [], { back: false });
   L.mat('metal', BRONZE, { flood: 0.3 });
   for (let i = -3; i <= 3; i++) fbox(L, f, m + i * 1.6 - 0.09, m + i * 1.6 + 0.09, -7, -6.75, F, sp + Math.sqrt(31.3 - (i * 1.6) ** 2));
@@ -199,14 +236,12 @@ function memorial(L) {
     L.box(u, -101.7, 3.2, 3, F + 0.7, 5.9);
     L.box(u, -101.7, 3.6, 3.3, 5.9, 6.4, 0, true);
     L.box(u, -102, 2.5, 2.5, 6.4, 6.75);
-    L.lathe(u, -102, [[6.75, 1.22], [6.95, 1.28], [7.1, 1.18], [7.2, 1.02], [7.35, 1.12], [7.5, 0.95]], 20);
+    L.lathe(u, -102, [[6.75, 1.22], [6.95, 1.28], [7.15, 1.04], [7.5, 0.95]], 16);
     L.loft(flute(0.92, u), 7.5, flute(0.9, u), 11.5).loft(flute(0.9, u), 11.5, flute(0.77, u), 19.5);
     L.lathe(u, -102, [[19.5, 0.8], [19.7, 0.9], [19.95, 1.05]], 16);
     for (const k of [-1, 1]) {
-      const ring = Array.from({ length: 12 }, (_, j) => [1 + k * 0.98 + 0.46 * Math.cos(j * 0.5236), 19.85 + 0.46 * Math.sin(j * 0.5236)]),
-        eye = ring.map(([a, b]) => [(a - 1 - k * 0.98) * 0.45 + 1 + k * 0.98, (b - 19.85) * 0.45 + 19.85]);
+      const ring = Array.from({ length: 12 }, (_, j) => [1 + k * 0.98 + 0.46 * Math.cos(j * 0.5236), 19.85 + 0.46 * Math.sin(j * 0.5236)]);
       L.slab([u - 1, -103.02], [u + 1, -103.02], 2.04, ring);
-      L.slab([u - 1, -103.1], [u + 1, -103.1], 0.1, eye, [], { back: false });
     }
     L.box(u, -102, 1.96, 1.9, 19.85, 20.25, 0, true);
     L.box(u, -102, 2.3, 2.2, 20.25, 20.8, 0, true);
@@ -222,13 +257,14 @@ function memorial(L) {
   L.box(C, -97, 37.2, 7.7, 22, 23);
   L.box(C, -97, 38, 8.6, 23, 23.45, 0, true);
   L.box(C, -97, 38.8, 9.4, 23.45, 24, 0, true);
-  for (let i = 0; i < 44; i++) L.box(17.7 + i * 0.84, -101.2, 0.4, 0.3, 22.7, 23);
+  brackets(L, f, 0, f.l, 1.05, 0.5, 0.75, 0.5, 22.65, 23);
   // attic and the hall behind it
-  L.prism(L.rect(C, -81.2, 37, 38.4), -0.8, 30, { base: 0, roof: false });
+  L.box(C, -77.4, 37, 31, -0.8, 24);
+  L.prism(L.rect(C, -81.2, 37, 38.4), 24, 30, { roof: false });
   L.box(C, -81.2, 37.8, 39.2, 30, 30.5, 0, true);
   L.box(C, -81.2, 38.4, 39.8, 30.5, 31, 0, true);
-  L.box(C, -78, 24, 30, 31, 33);
   for (const u of [20.45, 28, 43.4, 50.95]) L.box(u, -100.6, 2.5, 0.6, 24, 30);
+  L.mat('concrete', [176, 170, 160]).flat(L.rect(C, -81.2, 37.4, 38.8), 31.05, 'same').box(C, -78, 24, 30, 31, 33);
   L.mat('trim', [84, 72, 58]);
   const say = (s, y, h, v) => L.text(s, [C - L.textWidth(s, h) / 2, v, y], 0, h, h * 0.055);
   say('TRUTH KNOWLEDGE VISION', 22.22, 0.52, -101);
@@ -277,9 +313,13 @@ function museumBody(L) {
   for (const [a, b, v] of [[7.3, 17.5, -92.7], [54.4, 64.8, -93.4]]) {
     const f = frame([a, v], [b, v]);
     L.mat('stone', GRANITE);
-    L.wall(f.a, f.b, -0.8, 21, 0.8, [{ c: f.l / 2, w: 3.6, y0: 4, y1: 13, glass: [70, 54, 36] }]);
+    const o = L.opening(f.l / 2, 3.6, 4, 13, 'round', 10);
+    L.slab(f.a, f.b, 0.8, oblong(f.l, -0.8, 21), [o], { back: false });
+    pane(L, 1);
+    L.slab(f.p(0, -0.6), f.p(f.l, -0.6), 0, o, [], { back: false });
+    L.mat('stone', GRANITE);
     L.prism([f.p(0, -0.8), f.p(f.l, -0.8), f.p(f.l, -30), f.p(0, -30)], -0.8, 21);
-    archBand(L, f, f.l / 2, 11.2, 1.85, 2.3, 0.12, 0.14);
+    hood(L, f, f.l / 2, 11.2, 1.8, 2.3, 0.12, 0.14, 10);
     fbox(L, f, -0.1, f.l + 0.1, -1, 0.5, 21, 22.4, true);
   }
   const tan = [158, 134, 112];
@@ -315,8 +355,8 @@ function roman(L, a, b, n, up = 0, ends = 0) {
     e = E + up;
   for (let i = 0; i < n; i++) {
     const c = (i + 0.5) * cell;
-    h.push(L.opening(c, W * 0.8, 1.5, 4.3, 'segment', 4), L.opening(c, W * 0.86, 6.7, 10.3, 'flat'), L.opening(c, W, 12.1, 20, 'round', 8));
-    for (const k of [-1, 1]) h.push(L.opening(c + k * cell * 0.17, cell * 0.2, 21.9, 24.2, 'round', 5));
+    h.push(L.opening(c, W * 0.8, 1.5, 4.3, 'segment', 2), L.opening(c, W * 0.86, 6.7, 10.3, 'flat'), L.opening(c, W, 12.1, 20, 'round', 6));
+    for (const k of [-1, 1]) h.push(L.opening(c + k * cell * 0.17, cell * 0.2, 21.9, 24.2, 'round', 3));
   }
   pk(L);
   L.slab(f.a, f.b, 0.7, oblong(f.l, -1.4, e), h, { back: false, base: 0 });
@@ -335,18 +375,17 @@ function roman(L, a, b, n, up = 0, ends = 0) {
   pt(L);
   for (let i = 0; i < n; i++) {
     const c = (i + 0.5) * cell;
-    archBand(L, f, c, 20 - W / 2, W / 2 + 0.05, W / 2 + 0.5, 0.14, 0.16, 8);
+    hood(L, f, c, 20 - W / 2, W / 2, W / 2 + 0.5, 0.14, 0.16);
     fbox(L, f, c - W / 2, c + W / 2, -0.55, -0.2, 15.4, 16.2, true);
-    fbox(L, f, c - 0.1, c + 0.1, -0.55, -0.25, 12.1, 19.9);
-    fbox(L, f, c - W * 0.43 - 0.2, c + W * 0.43 + 0.2, 0, 0.12, 10.3, 10.9);
+    fquad(L, f, c - 0.12, c + 0.12, -0.3, 12.1, 19.9);
+    fquad(L, f, c - W * 0.43 - 0.2, c + W * 0.43 + 0.2, 0.08, 10.3, 10.9);
   }
   fbox(L, f, 0, f.l, 0, 0.55, -1.4, 1);
   fbox(L, f, 0, f.l, 0, 0.5, 5.3, 5.8, true);
   fbox(L, f, 0, f.l, 0, 0.3, 11.3, 11.7, true);
   fbox(L, f, 0, f.l, 0, 0.5, 20.6, 21.1, true);
   fbox(L, f, 0, f.l, -0.6, 0.9, e - 0.6, e + 0.15, true);
-  const m = Math.round(f.l / 1.7);
-  for (let i = 0; i < m; i++) L.box(...f.p(((i + 0.5) * f.l) / m, 0.35), 0.45, 0.7, e - 1.15, e - 0.6, f.rot);
+  brackets(L, f, 0, f.l, 2.1, 0, 0.7, 0.6, e - 1.25, e - 0.6);
   return f;
 }
 function dormer(L, f, s, o, y, w, h, deep, wall, roof) {
@@ -372,7 +411,7 @@ function roundTower(L, u, v, r, a0, a1, eave, tip) {
       continue;
     }
     const c = f.l / 2,
-      h = [[1.8, 4.2, 'flat'], [6.7, 10.2, 'flat'], [12.2, 15.6, 'flat'], [16.6, 20, 'round'], [22.2, 24.4, 'flat'], [eave - 3.6, eave - 1, 'round']].map(([p, q, k]) => L.opening(c, q > eave - 2 ? f.l * 0.62 : 1.15, p, q, k, 6));
+      h = [[1.8, 4.2, 'flat'], [6.7, 10.2, 'flat'], [12.2, 20, 'round'], [22.2, 24.4, 'flat'], [eave - 3.6, eave - 1, 'round']].map(([p, q, k]) => L.opening(c, q > eave - 2 ? f.l * 0.62 : 1.15, p, q, k, 4));
     L.slab(f.a, f.b, 0.5, oblong(f.l, -1.4, eave), h, { back: false, base: 0 });
     for (const q of h) {
       pane(L, 0.3);
@@ -385,7 +424,7 @@ function roundTower(L, u, v, r, a0, a1, eave, tip) {
   // bell-cast cone with a finial
   const H = tip - eave;
   tiles(L);
-  L.lathe(u, v, [[eave + 0.3, r + 1.1], [eave + H * 0.1, r * 0.93], [eave + H * 0.45, r * 0.52], [eave + H * 0.92, 0.22]], n + 4);
+  L.lathe(u, v, [[eave + 0.3, r + 1.1], [eave + H * 0.1, r * 0.93], [eave + H * 0.45, r * 0.52], [eave + H * 0.92, 0.22]], n);
   L.mat('copper', COPPER);
   L.rod([u, v, eave + H * 0.88], [u, v, tip + 1.6], 0.16, 6, 0.05);
   L.ball(u, v, tip - H * 0.05, 0.5, 8);
@@ -449,7 +488,7 @@ function entrance(L) {
   // two arched side walls let the carriages through, the front carries the stair
   for (const [a, b] of [[[u1, V - 11], [u0, V - 11]], [[u0, V + 11], [u1, V + 11]]]) {
     L.slab(a, b, 1.2, oblong(8.8, lo, T), [L.opening(4.4, 5.6, lo + 0.02, 4.4, 'round', 12)]);
-    archBand(L, frame(a, b), 4.4, 1.6, 2.85, 3.4, 0.12, 0.14, 12);
+    hood(L, frame(a, b), 4.4, 1.6, 2.8, 3.4, 0.12, 0.14, 12);
   }
   L.box(u1 + 0.6, V, 1.2, 22, lo, T);
   L.box((u0 + u1) / 2, V, 8.8, 22, T - 0.5, T, 0, true);
@@ -495,10 +534,10 @@ function entrance(L) {
   // three doors at the head of the stair
   const d = frame([-69.05, V + 6], [-69.05, V - 6]);
   for (const s of [2, 6, 10]) {
-    L.mat('glow', [98, 70, 40]);
+    lamplit(L);
     L.slab(d.p(0, 0.12), d.p(12, 0.12), 0, L.opening(s, 2.3, T, 10, 'round', 8), [], { back: false });
     pt(L);
-    archBand(L, d, s, 8.85, 1.15, 1.6, 0.25, 0.3, 8);
+    hood(L, d, s, 8.85, 1.12, 1.6, 0.25, 0.3, 8);
     for (const k of [-1, 1]) fbox(L, d, s + k * 1.4 - 0.25, s + k * 1.4 + 0.25, 0, 0.25, T, 8.85);
   }
   L.light(-72, V, 10);
@@ -509,20 +548,22 @@ function gilder(L) {
   const P = [[62.8, 69], [59.6, 71.6], [58, 77], [52.4, 85.4], [46.7, 86.4], [38.8, 84.6], [35.8, 85.8], [33.3, 90.4], [32, 96.7], [27.3, 99.4], [23.3, 105], [18, 105.4], [9.1, 103.6]],
     H = 31,
     // the wall swells and draws in from floor to floor
-    lean = (i, k) => Math.sin(i * 1.7 + k * 1.3) * 0.7 - (k === 0 ? 0.9 : 0),
+    lean = (i, k) => Math.sin(i * 0.9 + k * 1.3) * 0.32 - (k === 0 ? 0.6 : 0),
+    // the same line with its corners eased
+    R = P.flatMap((p, i) => (i === 0 || i === P.length - 1 ? [p] : [P[i - 1], P[i + 1]].map((q) => [p[0] + (q[0] - p[0]) * 0.17, p[1] + (q[1] - p[1]) * 0.17]))),
     at = (i, k) => {
-      const a = P[Math.max(0, i - 1)],
-        b = P[Math.min(P.length - 1, i + 1)],
+      const a = R[Math.max(0, i - 1)],
+        b = R[Math.min(R.length - 1, i + 1)],
         l = Math.hypot(b[0] - a[0], b[1] - a[1]),
-        o = i === 0 || i === P.length - 1 ? 0 : lean(i, k);
-      return [P[i][0] + ((b[1] - a[1]) / l) * o, P[i][1] - ((b[0] - a[0]) / l) * o];
+        o = i === 0 || i === R.length - 1 ? 0 : lean(i, k);
+      return [R[i][0] + ((b[1] - a[1]) / l) * o, R[i][1] - ((b[0] - a[0]) / l) * o];
     },
     Y = [-1.2, 5, 11, 17, 23, 28, H];
   const body = () => L.mat('stone', [206, 172, 156]);
   body();
   for (let k = 0; k + 1 < Y.length; k++)
-    for (let i = 0; i + 1 < P.length; i++) L.quad([...at(i, k), Y[k]], [...at(i + 1, k), Y[k]], [...at(i + 1, k + 1), Y[k + 1]], [...at(i, k + 1), Y[k + 1]]);
-  L.flat([...P.map((_, i) => at(i, 6)), [9.1, 70], [62.8, 66]], H, [150, 146, 140]);
+    for (let i = 0; i + 1 < R.length; i++) L.quad([...at(i, k), Y[k]], [...at(i + 1, k), Y[k]], [...at(i + 1, k + 1), Y[k + 1]], [...at(i, k + 1), Y[k + 1]]);
+  L.flat([...R.map((_, i) => at(i, 6)), [9.1, 70], [62.8, 66]], H, [150, 146, 140]);
   L.prism([[9.1, 70], [62.8, 66], [62.8, 69], [9.1, 103.6]], -1.2, H - 0.1, { base: 0, roof: false });
   // windows: rounded pebbles of different sizes, some two floors high
   const pebble = (c, y, w, h) => Array.from({ length: 14 }, (_, i) => {
@@ -530,18 +571,18 @@ function gilder(L) {
     return [c + (w / 2) * q(Math.cos(t)), y + (h / 2) * q(Math.sin(t))];
   });
   for (const [i, c, y, w, h] of [[1, 0.5, 8, 3.4, 4], [1, 0.5, 20, 3.2, 6], [2, 0.5, 14, 6.4, 7], [2, 0.5, 24.5, 5.4, 4.4], [2, 0.5, 4, 6, 4.6], [3, 0.5, 20.5, 3.8, 5], [3, 0.5, 8.5, 3.6, 4.4], [4, 0.5, 14.5, 5.6, 6], [4, 0.45, 25, 4.8, 3.6], [6, 0.5, 21, 3.6, 9], [7, 0.5, 22, 4.6, 8], [8, 0.5, 14, 3.8, 6], [8, 0.5, 25, 3.6, 4], [9, 0.5, 19, 4.6, 6], [9, 0.5, 7.5, 4.4, 4.6], [10, 0.5, 13, 3.4, 5], [11, 0.5, 21, 6, 6], [11, 0.5, 8, 6.4, 5]]) {
-    const f = frame(at(i, 3), at(i + 1, 3)),
-      r = pebble(f.l * c, y, Math.min(w, f.l * 0.84), h);
+    const f = frame(P[i], P[i + 1]),
+      r = pebble(f.l * c, y, Math.min(w, f.l * 0.72), h);
     L.mat('stone', [226, 198, 184]);
-    L.slab(f.p(0, 1.15), f.p(f.l, 1.15), 1.4, pebble(f.l * c, y, Math.min(w, f.l * 0.84) + 0.7, h + 0.7), [r], { back: false });
+    L.slab(f.p(0, 0.62), f.p(f.l, 0.62), 1.1, pebble(f.l * c, y, Math.min(w, f.l * 0.72) + 0.7, h + 0.7), [r], { back: false });
     pane(L, 0.6);
-    L.slab(f.p(0, 0.95), f.p(f.l, 0.95), 0, r, [], { back: false });
+    L.slab(f.p(0, 0.42), f.p(f.l, 0.42), 0, r, [], { back: false });
   }
   // the entrance: a tall glass mouth in the fold of the wall
   const f = frame([39, 85.6], [32.6, 94.4]);
   L.mat('stone', [226, 198, 184]);
   L.slab(f.p(0, 1), f.p(f.l, 1), 1.6, L.opening(f.l / 2, 9.8, -1, 14.4, 'round', 12), [L.opening(f.l / 2, 8.6, -0.9, 13.6, 'round', 12)], { back: false });
-  L.mat('glow', [98, 78, 54]).slab(f.p(0, 0.4), f.p(f.l, 0.4), 0, L.opening(f.l / 2, 8.7, -1, 13.7, 'round', 12), [], { back: false });
+  lamplit(L).slab(f.p(0, 0.4), f.p(f.l, 0.4), 0, L.opening(f.l / 2, 8.7, -1, 13.7, 'round', 12), [], { back: false });
   L.mat('metal', IRON);
   for (const s of [-2.6, 0, 2.6]) fbox(L, f, f.l / 2 + s - 0.08, f.l / 2 + s + 0.08, 0.4, 0.6, -1, 11.5);
   for (const y of [2.6, 6, 9.4]) fbox(L, f, f.l / 2 - 4.3, f.l / 2 + 4.3, 0.4, 0.58, y, y + 0.14, true);
@@ -565,7 +606,7 @@ function rose(L) {
   for (const [a, b] of [[-65, V - h - 0.5], [V + h + 0.5, -19.3]]) {
     L.prism([[88, a], [116.9, a], [116.9, b], [88, b]], -0.9, 5.4, { base: 0 });
     L.box(102.5, (a + b) / 2, 29.4, b - a + 0.4, 5.4, 5.8, 0, true);
-    L.mat('glow', [54, 74, 120]).box(116.95, (a + b) / 2, 0.06, b - a - 2, 1.6, 4.2);
+    L.mat('metal', [92, 106, 126], { flood: 1, tint: 'blue' }).box(116.95, (a + b) / 2, 0.06, b - a - 2, 1.6, 4.2);
     L.mat('metal', [130, 136, 142]);
     for (let i = 0; i < 4; i++) L.box(117, a + 1 + (i * (b - a - 2)) / 3, 0.2, 0.12, 1.6, 4.2);
     L.mat('stone', [150, 150, 152]);
@@ -574,18 +615,18 @@ function rose(L) {
   L.box(U - h - 0.4, V, 0.8, 2 * h, -0.9, y1);
   L.flat(L.rect(U, V, 2 * h - 0.2, 2 * h - 0.2), y0, 'same');
   // the sphere, its panel joints, and the slim legs
-  L.mat('trim', [238, 241, 246], { flood: 1, tint: 'cool' });
-  L.lathe(U, V, Array.from({ length: 21 }, (_, i) => [Y - R * Math.cos((i / 20) * Math.PI), R * Math.sin((i / 20) * Math.PI)]), 44);
-  L.mat('trim', [168, 176, 188], { flood: 0.7, tint: 'blue' });
-  for (let i = 1; i < 12; i++) {
-    const t = (i / 12) * Math.PI, w = i === 6 ? 0.012 : 0.004, r = R + 0.03;
-    L.lathe(U, V, [[Y - r * Math.cos(t - w), r * Math.sin(t - w)], [Y - r * Math.cos(t + w), r * Math.sin(t + w)]], 44);
+  L.mat('trim', [238, 241, 246], { flood: 0.42, tint: 'cool' });
+  L.lathe(U, V, Array.from({ length: 19 }, (_, i) => [Y - R * Math.cos((i / 18) * Math.PI), R * Math.sin((i / 18) * Math.PI)]), 36);
+  L.mat('trim', [168, 176, 188], { flood: 0.35, tint: 'cool' });
+  for (let i = 2; i < 17; i += 2) {
+    const t = (i / 18) * Math.PI, w = i === 8 ? 0.012 : 0.004, r = R + 0.03;
+    L.lathe(U, V, [[Y - r * Math.cos(t - w), r * Math.sin(t - w)], [Y - r * Math.cos(t + w), r * Math.sin(t + w)]], 36);
   }
-  for (let k = 0; k < 22; k++) {
-    const a = (k / 22) * 6.28319, r = R + 0.03,
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 18) * 6.28319, r = R + 0.03,
       q = (t, s) => [U + r * Math.sin(t) * Math.cos(a) - s * Math.sin(a), V + r * Math.sin(t) * Math.sin(a) + s * Math.cos(a), Y - r * Math.cos(t)];
-    for (let i = 1; i < 15; i++) {
-      const t0 = (i / 16) * Math.PI, t1 = ((i + 1) / 16) * Math.PI;
+    for (let i = 2; i < 16; i++) {
+      const t0 = (i / 18) * Math.PI, t1 = ((i + 1) / 18) * Math.PI;
       L.quad(q(t0, -0.045), q(t0, 0.045), q(t1, 0.045), q(t1, -0.045));
     }
   }
@@ -605,19 +646,20 @@ function rose(L) {
       L.beam(f.p(s, 0, y0), f.p(s, 0, y1), w);
     }
     for (let i = 1; i <= 12; i++) L.beam(f.p(0, 0, y0 + (i / 12) * 29), f.p(f.l, 0, y0 + (i / 12) * 29), i % 12 ? 0.028 : 0.14);
-    for (const s of [0.09, 0.25, 0.75, 0.91]) {
+    for (const s of [0.08, 0.92]) {
       const m = s * f.l;
       L.rod(f.p(m, -0.75, y0), f.p(m, -0.75, y1), 0.1, 6);
-      for (let i = 1; i < 12; i++) L.beam(f.p(m, 0, y0 + (i / 12) * 29), f.p(m, -0.75, y0 + (i / 12) * 29), 0.03);
+      for (let i = 2; i < 12; i += 2) L.beam(f.p(m, 0, y0 + (i / 12) * 29), f.p(m, -0.75, y0 + (i / 12) * 29), 0.03);
     }
   }
   L.mat('concrete', [178, 184, 192], { flood: 0.4, tint: 'blue' });
   L.box(U, V, 2 * h + 0.3, 2 * h + 0.3, y1, y1 + 0.45, 0, true);
+  L.mat('concrete', [164, 170, 176]).flat(L.rect(U, V, 2 * h, 2 * h), y1 + 0.5, 'same');
   // walkway round the sphere, and the ramp winding down from it
   const yw = 7.6, rw = 11.9, n = 28;
   L.mat('trim', [206, 212, 220], { flood: 0.4, tint: 'blue' });
-  L.lathe(U, V, [[yw - 0.3, rw], [yw - 0.3, 14.2], [yw, 14.2], [yw, rw], [yw - 0.3, rw]], 36, { smooth: false });
-  L.mat('glow', [40, 74, 190]).lathe(U, V, [[yw - 0.2, 14.23], [yw - 0.1, 14.23]], 36);
+  L.lathe(U, V, [[yw - 0.3, rw], [yw - 0.3, 14.2], [yw, 14.2], [yw, rw], [yw - 0.3, rw]], 28, { smooth: false });
+  L.mat('trim', [150, 172, 215], { flood: 1, tint: 'blue' }).lathe(U, V, [[yw - 0.2, 14.23], [yw - 0.1, 14.23]], 28);
   L.mat('trim', [206, 212, 220], { flood: 0.4, tint: 'blue' });
   for (let i = 0; i < n; i++) {
     const g = (k) => [2.2 + (k / n) * 5.2, yw - ((yw - y0) * k) / n],
@@ -629,7 +671,7 @@ function rose(L) {
     L.quad(q(11.4, a, ya - 0.25), q(11.4, b, yb - 0.25), q(11.4, b, yb + 0.9), q(11.4, a, ya + 0.9));
   }
   // blue uplights along the glass
-  L.mat('glow', [44, 86, 255]);
+  L.mat('trim', [170, 190, 225], { flood: 1, tint: 'blue' });
   for (const f of sides) fbox(L, f, 0.6, f.l - 0.6, -0.5, -0.36, y0, y0 + 0.12);
   L.box(U - h + 0.12, V, 0.12, 2 * h - 1, y1 - 0.4, y1 - 0.28);
   // way in
@@ -661,8 +703,7 @@ function sanRemo(L) {
     fbox(L, f, -0.2, f.l + 0.2, 0, 0.25, fl * 4 - 0.1, fl * 4 + 0.15, true);
     fbox(L, f, -0.4, f.l + 0.4, -0.3, 0.6, fl * 14 - 0.4, fl * 14 + 0.3, true);
     // balustrade with posts
-    L.mat('bars', LIME, { base: fl * 14 + 0.3, top: fl * 14 + 1.3 });
-    fquad(L, f, 0, f.l, 0.2, fl * 14 + 0.3, fl * 14 + 1.3);
+        fquad(L, f, 0, f.l, 0.2, fl * 14 + 0.3, fl * 14 + 1.3);
     L.mat('stone', LIME);
     const n = Math.round(f.l / 6);
     for (let i = 0; i <= n; i++) fbox(L, f, (i * f.l) / n - 0.3, (i * f.l) / n + 0.3, -0.05, 0.4, fl * 14 + 0.3, fl * 14 + 1.6);
@@ -682,7 +723,7 @@ function sanRemo(L) {
     fbox(L, F, s - 2.6, s - 1.6, 0, 0.6, 0, 5.4);
     fbox(L, F, s + 1.6, s + 2.6, 0, 0.6, 0, 5.4);
     fbox(L, F, s - 3, s + 3, 0, 0.9, 5.4, 6.4, true);
-    L.mat('glow', [110, 80, 46]);
+    lamplit(L);
     fquad(L, F, s - 1.6, s + 1.6, 0.15, 0, 4.6);
     L.mat('metal', BRONZE);
     for (const k of [-1.5, 0, 1.5]) fbox(L, F, s + k - 0.07, s + k + 0.07, 0.15, 0.25, 0, 4.6);
@@ -698,7 +739,7 @@ function sanRemo(L) {
 function remoTower(L, u, v, fl) {
   const y0 = fl * 14,
     y1 = fl * 27,
-    st = (f = 0.55) => L.mat('stone', [220, 208, 182], { flood: f, tint: 'warm' });
+    st = (f = 0.2) => L.mat('stone', [220, 208, 182], { flood: f, tint: 'warm' });
   L.facade('brownstone', CREAM, { seed: 180, flood: 0.08 }).prism(L.rect(u, v, 16.6, 18.4), y0, y1, { base: 0 });
   st(0.12);
   for (const a of [-1, 1]) for (const b of [-1, 1]) L.box(u + a * 7.95, v + b * 8.85, 1, 1, y0, y1 - 1);
@@ -707,7 +748,7 @@ function remoTower(L, u, v, fl) {
   const c = L.rect(u, v, 16.6, 18.4);
   for (let i = 0; i < 4; i++) {
     const f = frame(c[i], c[(i + 1) % 4]);
-    st(0.25);
+    st(0.14);
     for (const s of [0.3, 0.5, 0.7]) for (const k of [-1, 1]) fbox(L, f, f.l * s + k * 1.05 - 0.2, f.l * s + k * 1.05 + 0.2, 0, 0.3, fl * 25 + 0.3, y1 - 0.9);
     fbox(L, f, f.l / 2 - 3, f.l / 2 + 3, 0, 1, fl * 18 - 0.3, fl * 18, true);
     rail(L, f, f.l / 2 - 3, f.l / 2 + 3, 0.95, fl * 18);
@@ -719,9 +760,8 @@ function remoTower(L, u, v, fl) {
   const b = L.rect(u, v, 17.2, 19);
   for (let i = 0; i < 4; i++) {
     const f = frame(b[i], b[(i + 1) % 4]);
-    L.mat('bars', [220, 208, 182], { base: y1 + 0.4, top: y1 + 1.4 });
+    st(0.16);
     fquad(L, f, 0, f.l, 0, y1 + 0.4, y1 + 1.4);
-    st(0.4);
     L.box(...f.p(0), 1.2, 1.2, y1 + 0.4, y1 + 1.8);
     L.lathe(...f.p(0), [[y1 + 1.8, 0.25], [y1 + 2.3, 0.6], [y1 + 2.9, 0.5], [y1 + 3.4, 0.15], [y1 + 4.2, 0]], 8);
   }
@@ -735,9 +775,9 @@ function remoTower(L, u, v, fl) {
   for (let i = 0; i < 4; i++) {
     const f = frame(q[i], q[(i + 1) % 4]),
       m = f.l / 2;
-    L.mat('glow', [104, 76, 40]).slab(f.p(0, 0.05), f.p(f.l, 0.05), 0, L.opening(m, 1.9, a0 + 0.6, a0 + 4.8, 'round', 8), [], { back: false });
-    st(0.7);
-    archBand(L, f, m, a0 + 3.85, 0.95, 1.4, 0.25, 0.3, 8);
+    lamplit(L, [134, 112, 82]).slab(f.p(0, 0.05), f.p(f.l, 0.05), 0, L.opening(m, 1.9, a0 + 0.6, a0 + 4.8, 'round', 8), [], { back: false });
+    st(0.26);
+    hood(L, f, m, a0 + 3.85, 0.92, 1.4, 0.25, 0.3, 8);
     for (const k of [-1, 1]) {
       fbox(L, f, m + k * 2.2 - 0.45, m + k * 2.2 + 0.45, 0, 0.7, a0, a0 + 5.2);
       fbox(L, f, m + k * 4.5 - 0.5, m + k * 4.5 + 0.5, 0, 0.45, a0, a1 - 0.5);
@@ -755,10 +795,12 @@ function remoTower(L, u, v, fl) {
   const t0 = a1 + 0.2,
     t1 = t0 + 1.6,
     t2 = t1 + 8.2;
-  st(0.8);
+  st(0.24);
   L.cyl(u, v, 5.2, t0, t0 + 0.9, 20);
   L.cyl(u, v, 4.8, t0 + 0.9, t1, 20);
+  st(0.52); // the drum is lit from behind the columns, so they stand out against it
   L.cyl(u, v, 3.1, t1, t2, 16, 3.1, false);
+  st(0.2);
   for (let i = 0; i < 12; i++) {
     const g = (i / 12) * 6.28319,
       x = u + Math.cos(g) * 4.1,
@@ -766,10 +808,10 @@ function remoTower(L, u, v, fl) {
     L.box(x, y, 0.95, 0.95, t1, t1 + 0.35, g);
     L.lathe(x, y, [[t1 + 0.35, 0.4], [t2 - 0.9, 0.34], [t2 - 0.1, 0.56]], 8);
   }
-  L.lathe(u, v, [[t2, 3], [t2, 4.75], [t2 + 0.8, 4.75], [t2 + 0.8, 4.65], [t2 + 1.3, 4.65], [t2 + 1.35, 5.3], [t2 + 1.8, 5.4], [t2 + 1.85, 3.9]], 20, { smooth: false });
+  L.lathe(u, v, [[t2, 3], [t2, 4.75], [t2 + 0.8, 4.75], [t2 + 0.8, 4.65], [t2 + 1.3, 4.65], [t2 + 1.35, 5.3], [t2 + 1.8, 5.4], [t2 + 1.85, 3.9]], 16, { smooth: false });
   for (let i = 0; i < 12; i++) {
     const g = (i / 12) * 6.28319;
-    L.lathe(u + Math.cos(g) * 4.7, v + Math.sin(g) * 4.7, [[t2 + 1.8, 0.3], [t2 + 2.5, 0.2], [t2 + 2.9, 0]], 5);
+    L.lathe(u + Math.cos(g) * 4.7, v + Math.sin(g) * 4.7, [[t2 + 1.8, 0.35], [t2 + 2.9, 0]], 4);
   }
   // copper roof and lantern
   const r = t2 + 1.8;
@@ -849,8 +891,8 @@ function dakota(L) {
       sand();
       const g = frame(f.p(m - G, 0.8), f.p(m + G, 0.8));
       L.slab(g.a, g.b, 1, oblong(2 * G, -0.8, 9.6), [L.opening(G, 5.6, -0.7, 8.6, 'round', 14)], { back: false });
-      archBand(L, g, G, 5.8, 2.85, 3.7, 0.2, 0.22, 14);
-      archBand(L, g, G, 5.8, 3.7, 3.95, 0.34, 0.36, 14);
+      hood(L, g, G, 5.8, 2.8, 3.7, 0.2, 0.22, 14);
+      hood(L, g, G, 5.8, 3.7, 3.95, 0.34, 0.36, 14);
       for (const k of [-1, 1]) {
         fbox(L, g, G + k * 3.6 - 0.45, G + k * 3.6 + 0.45, 0, 0.4, -0.8, 5.6);
         fbox(L, g, G + k * 3.6 - 0.6, G + k * 3.6 + 0.6, 0, 0.55, 5.3, 5.8, true);
@@ -873,7 +915,7 @@ function dakota(L) {
       brick();
       L.prism(L.ring(x, y, 1.35, 8, 0.3927), 10, 33.6, { base: 0, roof: false });
       sand();
-      for (const h of [13.6, 18, 22.4, 26.4, 33.4]) L.cyl(x, y, 1.5, h - 0.2, h + 0.25, 8);
+      for (const h of [13.6, 22.4, 33.4]) L.lathe(x, y, [[h - 0.2, 1.52], [h + 0.25, 1.52], [h + 0.3, 1.2]], 8);
       pane(L, 0.5);
       for (const h of [14.6, 19, 23, 27.4, 30.6]) fquad(L, f, m + k * (G + 2.2) - 0.35, m + k * (G + 2.2) + 0.35, 1.9, h, h + 2);
       slate();
@@ -881,16 +923,16 @@ function dakota(L) {
       L.mat('copper', COPPER).rod([x, y, 39.6], [x, y, 41.4], 0.08, 5);
     }
     // two tiers of dormers in the long roofs
-    for (const k of [-1, 1]) for (const s of [6.6 + 2.2, 6.6 + 5.6]) if (m + k * s > P && m + k * s < f.l - P) dormer(L, f, m + k * s, -0.6, EA + 0.4, 1.9, 2.5, 4, brick, slate);
-    for (const k of [-1, 1]) for (const s of [7.6, 10.4]) dormer(L, f, m + k * s, -3.4, EA + 5.6, 1.4, 1.7, 3.4, () => L.mat('copper', COPPER), slate);
+    for (const k of [-1, 1]) for (const s of [9.6, 13]) dormer(L, f, m + k * s, -0.5, EA + 0.3, 2.3, 3.1, 4, brick, slate);
+    for (const k of [-1, 1]) for (const s of [7.6, 11.3]) dormer(L, f, m + k * s, -3.2, EA + 5.1, 1.9, 2.3, 3.6, () => L.mat('copper', COPPER), slate);
     // stone courses and the main cornice with its iron rail
     for (const [a, b, o] of [[P, f.l - P, 0], [-0.6, P, 0.6], [f.l - P, f.l + 0.6, 0.6]]) {
       sand();
-      fbox(L, f, a, b, o, o + 0.3, 4.9, 5.35, true);
+      for (const [p, q] of gate && !o ? [[a, m - 4.4], [m + 4.4, b]] : [[a, b]]) fbox(L, f, p, q, o, o + 0.3, 4.9, 5.35, true);
       if (o) fbox(L, f, a, b, o, o + 0.18, 22, 22.3, true);
       else fbox(L, f, a, b, o, o + 0.18, 17.9, 18.2, true);
       fbox(L, f, a - (o ? 0.5 : 0), b + (o ? 0.5 : 0), o - 0.4, o + 0.9, EA - 0.3, EA + 0.25, true);
-      for (let i = 0, n = Math.round((b - a) / 1.5); i < n; i++) L.box(...f.p(a + ((i + 0.5) * (b - a)) / n, o + 0.35), 0.35, 0.7, EA - 0.9, EA - 0.3, f.rot);
+      brackets(L, f, a, b, 2.6, o, o + 0.7, 0.55, EA - 0.95, EA - 0.3);
       rail(L, f, a, b, o + 0.8, EA + 0.25);
     }
     // the dry moat's iron railing, with sea gods' heads on its posts
@@ -898,13 +940,13 @@ function dakota(L) {
     for (const [a, b] of cut) {
       sand();
       fbox(L, f, a, b, 2.5, 2.9, -0.8, 0.35);
-      rail(L, f, a, b, 2.7, 0.35);
-      const n = Math.round((b - a) / 5);
+      rail(L, f, a, b, 2.7, 0.35, true);
+      const n = Math.round((b - a) / 7);
       for (let i = 0; i <= n; i++) {
         const [x, y] = f.p(a + ((b - a) * i) / n, 2.7);
         L.mat('metal', IRON);
         L.box(x, y, 0.22, 0.22, 0.35, 1.6);
-        L.ball(x, y, 1.75, 0.19, 6);
+        L.lathe(x, y, [[1.6, 0.12], [1.8, 0.24], [2.05, 0]], 5);
       }
     }
   }
@@ -913,7 +955,6 @@ function dakota(L) {
   L.B.base = 0;
   L.B.top = 60;
   fquad(L, W, -0.6, W.l + 0.6, 0, -0.8, EA);
-  for (const c of [P / 2, W.l - P / 2]) gableEnd(L, W, c, 0, 10.4, EA, 45.6, 3);
   // courtyard
   const D = 17.5,
     c = [[u0 + D, v0 + D], [u0 + D, v1 - D], [u1 - D, v1 - D], [u1 - D, v0 + D]];
@@ -963,9 +1004,9 @@ function gableEnd(L, f, c, off, w, y0, y1, n) {
     b = f.p(c + k, off + 0.05),
     side = [[k, 0], [k, 0.3], [k - 0.8, 0.34], [k - 0.8, 0.42], [k * 0.42, 0.76], [k * 0.42, 0.84], [0.5, 0.97], [0.5, 1]],
     holes = [];
-  for (let i = 0; i < n; i++) holes.push(L.opening(k + (i - (n - 1) / 2) * 2.4, 1.3, y0 + 1.1, y0 + 3.9, 'segment', 4));
-  for (const e of [-1, 1]) holes.push(L.opening(k + e * 0.95, 1.1, y0 + h * 0.4, y0 + h * 0.4 + 2.5, 'round', 6));
-  holes.push(L.opening(k, 0.9, y0 + h * 0.71, y0 + h * 0.71 + 1.6, 'round', 6));
+  for (let i = 0; i < n; i++) holes.push(L.opening(k + (i - (n - 1) / 2) * 2.4, 1.3, y0 + 1.1, y0 + 3.9, 'segment', 2));
+  for (const e of [-1, 1]) holes.push(L.opening(k + e * 0.95, 1.1, y0 + h * 0.4, y0 + h * 0.4 + 2.5, 'round', 4));
+  holes.push(L.opening(k, 0.9, y0 + h * 0.71, y0 + h * 0.71 + 1.6, 'round', 4));
   const out = [...side.map(([x, y]) => [k + x, y0 + y * h]), ...side.slice().reverse().map(([x, y]) => [k - x, y0 + y * h])];
   L.mat('brick', BUFF).slab(a, b, 0.7, out, holes, { base: 0 });
   for (const q of holes) {
@@ -978,18 +1019,18 @@ function gableEnd(L, f, c, off, w, y0, y1, n) {
     const p = (x, y) => f.p(c + e * x, off - 0.25, y0 + y * h + 0.1);
     L.beam(p(k - 0.8, 0.42), p(k * 0.42, 0.76), 0.24);
     L.beam(p(k * 0.42, 0.84), p(0.4, 0.98), 0.24);
-    for (const [x, y] of [[k - 0.4, 0.33], [k * 0.42, 0.83]]) L.lathe(...f.p(c + e * x, off - 0.25), [[y0 + y * h, 0.32], [y0 + y * h + 0.7, 0.3], [y0 + y * h + 0.9, 0.42], [y0 + y * h + 2, 0]], 6);
+    for (const [x, y] of [[k - 0.4, 0.33], [k * 0.42, 0.83]]) L.lathe(...f.p(c + e * x, off - 0.25), [[y0 + y * h, 0.32], [y0 + y * h + 0.9, 0.42], [y0 + y * h + 2, 0]], 5);
   }
   const g = frame(a, b);
   fbox(L, g, 0.1, w - 0.1, 0, 0.16, y0 + h * 0.34, y0 + h * 0.34 + 0.3, true);
   fbox(L, g, k * 0.4, w - k * 0.4, 0, 0.16, y0 + h * 0.65, y0 + h * 0.65 + 0.3, true);
-  L.lathe(...f.p(c, off - 0.3), [[y1 - 0.1, 0.45], [y1 + 0.6, 0.4], [y1 + 0.9, 0.6], [y1 + 2.4, 0]], 6);
+  L.lathe(...f.p(c, off - 0.3), [[y1 - 0.1, 0.4], [y1 + 0.9, 0.6], [y1 + 2.4, 0]], 5);
   L.mat('slate', [0, 0, 0], { seed: 28 }).gable(...f.p(c, off - 4.6), 8, w - 1.6, y0 + 0.2, y1 - 1.2, f.rot + Math.PI / 2);
 }
 // barrel-vaulted passage from 72nd Street to the courtyard, with iron gates folded back and a pair of lamps
 function gateway(L, f, m, deep) {
-  const r = 2.8,
-    n = 12,
+  const r = 2.86,
+    n = 14,
     pts = [[r, -0.7], [r, 5.8]];
   for (let i = 1; i <= n; i++) pts.push([r * Math.cos((i / n) * Math.PI), 5.8 + r * Math.sin((i / n) * Math.PI)]);
   pts.push([-r, -0.7]);
@@ -997,12 +1038,12 @@ function gateway(L, f, m, deep) {
   for (let i = 0; i + 1 < pts.length; i++) {
     const [a, y] = pts[i],
       [b, z] = pts[i + 1];
-    L.quad(f.p(m + a, -deep, y), f.p(m + a, 0.3, y), f.p(m + b, 0.3, z), f.p(m + b, -deep, z));
+    L.quad(f.p(m + a, -deep, y), f.p(m + a, -0.12, y), f.p(m + b, -0.12, z), f.p(m + b, -deep, z));
   }
   L.mat('stone', [130, 124, 114]);
   L.quad(f.p(m - r, 0.6, 0), f.p(m + r, 0.6, 0), f.p(m + r, -deep, 0.1), f.p(m - r, -deep, 0.1));
   // the far mouth opens on the courtyard wall
-  L.mat('glow', [70, 52, 32]);
+  L.mat('stone', [206, 196, 176], { flood: 0.5 });
   L.slab(f.p(0, -deep), f.p(f.l, -deep), 0, L.opening(m, 2 * r, 0.1, 8.6, 'round', 12), [], { back: false });
   L.mat('metal', IRON);
   for (let i = -5; i <= 5; i++) L.beam(f.p(m + i * 0.5, -2, 0), f.p(m + i * 0.5, -2, 5.8 + Math.sqrt(Math.max(0, r * r - i * i * 0.25)) - 0.1), 0.035);

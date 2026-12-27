@@ -8,7 +8,7 @@ const area = (u0, u1, v0, v1) => [M(u0, v0), M(u1, v0), M(u1, v1), M(u0, v1)];
 const MARBLE = [236, 233, 225],
   LIMESTONE = [226, 222, 210],
   ALUMINIUM = [196, 204, 204],
-  GLASS = [104, 178, 176],
+  GLASS = [116, 182, 179],
   FLOOR = 3.95; // storey height: 39 storeys in 154 m, the same as the shader's glass wall
 // booths and screening pavilions along the avenue: [u, v, length, width, height]
 const BOOTHS = [
@@ -129,13 +129,15 @@ function assembly(L, far) {
       face = (a, b, t, y0, top) => L.quad([a, v(a, t), y0], [b, v(b, t), y0], [b, v(b, t), top(b)], [a, v(a, t), top(a)]);
     for (let i = 0; i < n; i++) {
       const [a, b] = s < 0 ? [us[i], us[i + 1]] : [us[i + 1], us[i]];
-      L.mat('stone', LIMESTONE, { flood: 0.22, tint: 'warm', base: 0, top: 27 });
+      L.mat('concrete', LIMESTONE, { flood: 0.2, tint: 'warm', base: 0, top: 27 });
       face(a, b, 0, far ? 0 : 1.1, GA.rim);
       if (far) continue;
       face(b, a, T, 0, GA.rim);
       L.mat('stone', MARBLE).quad([a, v(a), GA.rim(a)], [b, v(b), GA.rim(b)], [b, v(b, T), GA.rim(b)], [a, v(a, T), GA.rim(a)]);
       L.mat('stone', [112, 114, 112]);
       face(a, b, -0.06, -1.2, () => 1.1);
+      L.mat('concrete', [178, 174, 162]);
+      for (const u of [a, (a + b) / 2]) L.box(u, v(u, -0.02), 0.09, 0.1, 1.1, GA.rim(u) - 0.1);
     }
     if (far) continue;
     // thin ends of the walls
@@ -173,7 +175,7 @@ function assembly(L, far) {
     const a = vAt(i),
       b = vAt(i + 1),
       k = 0.92 + 0.16 * ((i * 7) % 5) * 0.25;
-    L.mat('glow', [104 * k, 116 * k, 104 * k]).quad([U, a, 0], [U, b, 0], [U, b, soffit(i + 1)], [U, a, soffit(i)]);
+    L.mat('glow', [78 * k, 84 * k, 74 * k]).quad([U, a, 0], [U, b, 0], [U, b, soffit(i + 1)], [U, a, soffit(i)]);
     L.mat('stone', MARBLE, { flood: 0.3, tint: 'warm' });
     const e = GA.n - 0.1;
     L.quad([e, a, soffit(i)], [e, b, soffit(i + 1)], [e, b, soffit(i + 1) + 1.9], [e, a, soffit(i) + 1.9]);
@@ -194,7 +196,11 @@ function assembly(L, far) {
   const S = GA.s + 1.4,
     hs = GA.half(S) - T;
   L.facade('glass', [150, 186, 182], { seed: 42 }).prism(L.rect(S + 1, GA.c, 2, 2 * hs), 0, 21.6, { roof: false });
-  L.mat('stone', MARBLE).box(S - 0.4, GA.c, 1.6, 2 * hs, 20.6, 23, 0, true);
+  L.mat('stone', MARBLE).box(S - 0.4, GA.c, 1.6, 2 * hs, 20.6, 21.6, 0, true);
+  for (let i = 0; i < 12; i++) {
+    const g = (k, y) => [GA.s + 0.05, GA.c + hs - (hs * k) / 6, y ?? GA.roof(GA.s, 1 - k / 6) + 0.25];
+    L.quad(g(i, 20.6), g(i + 1, 20.6), g(i + 1), g(i));
+  }
   for (let i = 1; i < 12; i++) L.box(S - 0.3, GA.c - hs + (2 * hs * i) / 12, 0.8, 0.35, -0.6, 20.6);
   // delegates' entrance on the avenue side: a glazed strip under a long flat canopy
   L.facade('glass', [150, 180, 176], { seed: 43 }).prism(L.rect(89, 59.3, 24, 1.4), 0, 3.6);
@@ -212,16 +218,19 @@ function assembly(L, far) {
 const ROOF = 17.2,
   DECK = -5.4; // underside of the floors above the road
 function conference(L, far) {
-  const body = [[115.3, -62.7], [115.2, -53.6], [118.5, -53.6], [118.2, -18], [114.7, -17.9], [114.7, -10.9], [-5.3, -10.9], [-4, -57.6]],
+  const body = [[115.3, -61.2], [115.2, -53.6], [118.5, -53.6], [118.2, -18], [114.7, -17.9], [114.7, -10.9], [-5.3, -10.9], [-4, -56.1]],
     e = (t, d = 0) => [-4 + 119.3 * t + d * 0.0427, -57.6 - 5.1 * t - d], // along the river front, d metres out from it
     rot = Math.atan2(-5.1, 119.3);
   L.mat('stone', LIMESTONE, { flood: 0.1 }).prism(body, far ? -11 : DECK, ROOF, { roof: false, bottom: !far });
   L.mat('concrete', [158, 158, 152]).flat(body, ROOF - (far ? 0 : 0.7), 'same');
   L.facade('glass', GLASS, { seed: 45 });
-  L.quad([...e(0.012, 0.06), DECK + 1], [...e(0.988, 0.06), DECK + 1], [...e(0.988, 0.06), ROOF - 1], [...e(0.012, 0.06), ROOF - 1]);
-  L.facade('glass', [96, 128, 126], { seed: 46 }).prism(L.rect(55, -31, 106, 34), ROOF - 0.7, 20.6, { roof: [146, 146, 142] });
+  L.quad([...e(0.01), DECK], [...e(0.99), DECK], [...e(0.99), ROOF], [...e(0.01), ROOF]);
+  L.mat('stone', MARBLE, { flood: 0.1 });
+  for (const t of [0.005, 0.995]) L.box(...e(t, -0.6), 1.2, 1.9, DECK, ROOF, rot, true);
+  L.facade('glass', [96, 128, 126], { seed: 46 }).prism(L.rect(55, -31, 106, 34), ROOF - 0.7, 20.6, { roof: [152, 152, 146] });
   if (far) return;
-  L.mat('stone', MARBLE).prism(L.rect(55, -31, 107.6, 35.6), 20.3, 20.9, { roof: [146, 146, 142], bottom: true });
+  L.mat('stone', MARBLE).prism(L.rect(55, -31, 107.6, 35.6), 20.3, 20.9, { roof: false, bottom: true });
+  L.mat('concrete', [152, 152, 146]).flat(L.rect(55, -31, 107.4, 35.4), 20.85, 'same');
   L.mat('concrete', [136, 138, 136]).box(30, -28, 14, 9, 20.9, 23.4).box(78, -30, 20, 8, 20.9, 23);
   L.mat('stone', MARBLE);
   for (let f = -1; f < 5; f++) {
@@ -229,23 +238,25 @@ function conference(L, far) {
       y = f * FLOOR;
     L.box(...c, 119.4, 0.95, y - 0.3, y + 0.3, rot, true);
   }
-  L.box(...e(0.5, 0.3), 119.6, 0.8, ROOF - 1.1, ROOF + 0.1, rot, true);
+  L.box(...e(0.5, -0.1), 119.6, 1.8, ROOF - 1.1, ROOF + 0.1, rot, true);
+  L.mat('concrete', [120, 118, 112]).box(...e(0.5, -0.8), 119, 1.6, DECK - 0.1, DECK + 0.05, rot, true);
   L.mat('metal', ALUMINIUM);
-  for (let i = 0; i <= 56; i++) L.box(...e(0.012 + (i * 0.976) / 56, 0.2), i % 4 ? 0.08 : 0.24, i % 4 ? 0.2 : 0.6, DECK + 1, ROOF - 1, rot);
+  for (let i = 0; i <= 56; i++) L.box(...e(0.012 + (i * 0.976) / 56, 0.2), i % 4 ? 0.08 : 0.24, i % 4 ? 0.2 : 0.6, DECK, ROOF - 1, rot);
   // north end: a window to the garden
   L.facade('glass', GLASS, { seed: 47 }).quad([118.5, -50, 0.4], [118.3, -22, 0.4], [118.3, -22, 11.6], [118.5, -50, 11.6]);
   L.mat('stone', MARBLE);
   for (let i = 0; i < 9; i++) L.box(118.7, -50 + i * 3.5, 0.6, 0.3, 0.2, 11.8);
-  gallery(L, (t) => e(t, -0.9), rot, 119, 14, -44, [-5, 118]);
+  gallery(L, (t) => e(t, -0.9), rot, 119, 14, -50, [-5, 115]);
   // planted deck that carries the garden across the road to the annex
   L.mat('concrete', [150, 148, 140]).prism([[-35.2, -57.4], [-4.6, -57.4], [-4.6, -13], [-35.2, -13]], -2.6, -1.5, { bottom: true });
   L.box(-20, -57.6, 31, 0.5, -3.1, -0.6, 0, true);
-  gallery(L, (t) => [-35 + 31 * t, -56.6], 0, 31, 4, -40, [-35, -4], -2.6);
+  gallery(L, (t) => [-35 + 31 * t, -56.6], 0, 31, 4, -48.5, [-35.3, -4.5], -2.6);
 }
 // the road under the buildings: piers at the water's edge, a back wall, lamps along the ceiling
 function gallery(L, at, rot, len, bays, back, [u0, u1], top = DECK) {
-  L.mat('concrete', [138, 134, 124]);
+  L.mat('concrete', [104, 102, 96]);
   if (u1) L.prism([[u0, back], [u1, back], [u1, -12], [u0, -12]], -14, top, { roof: false });
+  L.mat('concrete', [164, 160, 150]);
   for (let i = 0; i <= bays; i++) {
     const p = at(i / bays);
     L.box(...p, 1.1, 1.5, L.ground(...p) - 0.5, top, rot);
@@ -253,10 +264,10 @@ function gallery(L, at, rot, len, bays, back, [u0, u1], top = DECK) {
   const c = at(0.5);
   L.box(...c, len, 0.35, -13.6, -11.6, rot);
   L.box(...c, len, 1, top - 0.9, top, rot, true);
-  L.mat('glow', [190, 120, 54]);
+  L.mat('glow', [170, 108, 50]);
   for (let i = 0; i < bays; i++) {
     const p = at((i + 0.5) / bays);
-    L.box(p[0], p[1] + 5.5, 2.4, 0.3, top - 0.3, top - 0.12, rot, true);
+    L.box(p[0], p[1] + 4, 2.4, 0.3, top - 0.3, top - 0.12, rot, true);
     if (i % 3 === 1) L.light(p[0], p[1] + 4, 12, [0.6, 0.36, 0.14]);
   }
 }
@@ -270,16 +281,15 @@ function library(L, far) {
     box = L.rect(U, V, u1 - u0, v1 - v0);
   L.mat('stone', MARBLE, { flood: 0.14 });
   if (!far) L.foot(box);
-  L.prism(box, 0, H, { roof: [166, 164, 158] });
+  L.prism(box, 0, H, { roof: false }).mat('concrete', [160, 158, 152]).flat(box, H, 'same');
   L.facade('glass', [132, 172, 170], { seed: 48 }).prism(L.rect(U, V, u1 - u0 + 0.12, 59), 0.5, H - 1.3, { roof: false });
   L.prism(L.rect(U, V, 17, 54), H, 15.6, { roof: false });
   // the roof dips along its length and lifts at both ends
   const n = far ? 4 : 14,
     p = (i, s, d) => [U + s * 10.8, V - 31 + (62 * i) / n, 15.3 + 1.7 * ((2 * i) / n - 1) ** 2 + d];
-  L.mat('stone', MARBLE, { flood: 0.14 });
   for (let i = 0; i < n; i++) {
-    L.quad(p(i, -1, 0.5), p(i, 1, 0.5), p(i + 1, 1, 0.5), p(i + 1, -1, 0.5));
-    L.quad(p(i, 1, 0), p(i + 1, 1, 0), p(i + 1, 1, 0.5), p(i, 1, 0.5));
+    L.mat('concrete', [172, 170, 162]).quad(p(i, -1, 0.5), p(i, 1, 0.5), p(i + 1, 1, 0.5), p(i + 1, -1, 0.5));
+    L.mat('stone', MARBLE, { flood: 0.14 }).quad(p(i, 1, 0), p(i + 1, 1, 0), p(i + 1, 1, 0.5), p(i, 1, 0.5));
     L.quad(p(i + 1, -1, 0), p(i, -1, 0), p(i, -1, 0.5), p(i + 1, -1, 0.5));
     if (!far) L.quad(p(i, 1, 0), p(i, -1, 0), p(i + 1, -1, 0), p(i + 1, 1, 0));
   }
@@ -300,10 +310,10 @@ function annex(L, far) {
   if (far) return;
   L.mat('concrete', [152, 150, 144]).flat(P, top - 0.6, 'same');
   L.mat('concrete', [176, 172, 162]).prism([[-66, 16], [-52.7, 16], [-52.7, 31.7], [-66, 31.7]], -2, 3.6);
-  const g = [[-35.7, -10.9], [-45.2, -11.2], [-45.7, 31.7], [-52.7, 31.7], [-52.7, 16.2], [-66.1, 16], [-65.9, -40], [-35.4, -40]];
-  L.mat('concrete', [138, 134, 124]).prism(g, -14, DECK, { roof: false });
+  const g = [[-35.7, -10.9], [-45.2, -11.2], [-45.7, 31.7], [-52.7, 31.7], [-52.7, 16.2], [-66.1, 16], [-65.9, -48.5], [-35.3, -48.5]];
+  L.mat('concrete', [104, 102, 96]).prism(g, -14, DECK, { roof: false });
   L.mat('metal', [132, 136, 134]).box(-54, -20, 12, 8, top - 0.6, top + 1.7).box(-50, -40, 8, 5, top - 0.6, top + 1.2);
-  gallery(L, (t) => [-65 + 29 * t, -55.4 - 1.2 * t], -0.042, 30, 4, -40, []);
+  gallery(L, (t) => [-65 + 29 * t, -55.4 - 1.2 * t], -0.042, 30, 4, -48.5, []);
 }
 
 // ---------- Forecourt: the round pool, its jets, the booths at the gates ----------
@@ -311,18 +321,35 @@ function forecourt(L) {
   const [u, v] = [4.7, 58.3],
     y = L.ground(u, v);
   L.mat('stone', [206, 202, 192]).lathe(u, v, [[y - 0.4, 21.4], [y + 0.45, 21.4], [y + 0.45, 20.5], [y - 0.4, 20.5]], 56, { smooth: false });
-  L.mat('trim', [214, 226, 232], { flood: 0.35, tint: 'cool' });
-  L.rod([u, v, y - 0.2], [u, v, y + 5.2], 0.16, 6, 0.04);
-  for (let k = 0; k < 16; k++) {
-    // each jet leans to the middle and falls back in three straight pieces
-    const a = (k / 16) * 6.28319,
-      g = (r, h) => [u + Math.cos(a) * r, v + Math.sin(a) * r, y + h];
-    L.beam(g(7.5, 0), g(6.2, 2.1), 0.05).beam(g(6.2, 2.1), g(5, 2.5), 0.05).beam(g(5, 2.5), g(3.6, 0.2), 0.06);
+  // shallow water over dark pebbles, with wavy bands of white marble across them
+  const R = 20.5,
+    n = 18,
+    chord = (x) => Math.sqrt(Math.max(0, R * R - x * x));
+  L.mat('metal', [40, 58, 64]).flat(L.ring(u, v, R, 56), y + 0.12, 'same');
+  L.mat('metal', [150, 164, 166]);
+  for (let c = -17; c < 18; c += 4.25) {
+    const e = (i, s) => {
+      const x = -R + (2 * R * i) / n,
+        m = chord(x);
+      return [u + x, v + Math.max(-m, Math.min(m, c + 1.2 * Math.sin(x * 0.33 + c * 0.2) + s)), y + 0.16];
+    };
+    for (let i = 0; i < n; i++) L.quad(e(i, -0.9), e(i + 1, -0.9), e(i + 1, 0.9), e(i, 0.9));
   }
+  // jets: one tall, a ring of low ones, each rising from a patch of foam
+  L.mat('trim', [214, 226, 232], { flood: 0.3, tint: 'cool' });
+  const jet = (a, b, h, w) => L.lathe(a, b, [[y + 0.17, w * 5], [y + 0.24, w * 2.4], [y + h * 0.8, w], [y + h, w * 0.3]], 6);
+  jet(u, v, 5, 0.16);
+  for (let k = 0; k < 20; k++) jet(u + Math.cos(k * 0.314159) * 8, v + Math.sin(k * 0.314159) * 8, 2.1, 0.07);
   L.light(u, v, 22, [0.36, 0.46, 0.5]);
   for (const [bu, bv, a, b, h] of BOOTHS) {
     const g = L.ground(bu, bv);
-    L.facade('glass', [150, 176, 172], { seed: 50 }).prism(L.rect(bu, bv, a - 0.8, b - 0.8), g - 0.4, g + h - 0.35, { roof: false });
+    if (a > 9) L.facade('glass', [150, 176, 172], { seed: 50 }).prism(L.rect(bu, bv, a - 0.8, b - 0.8), g - 0.4, g + h - 0.35, { roof: false });
+    else {
+      L.mat('concrete', [186, 186, 178]).box(bu, bv, a - 0.8, b - 0.8, g - 0.4, g + 1);
+      L.mat('glow', [58, 56, 46]).box(bu, bv, a - 1, b - 1, g + 1, g + h - 0.35);
+      L.mat('metal', [110, 116, 116]);
+      for (const x of [-1, -0.33, 0.33, 1]) for (const s of [-1, 1]) L.box(bu + (x * (a - 0.95)) / 2, bv + (s * (b - 0.95)) / 2, 0.12, 0.12, g + 1, g + h - 0.35);
+    }
     L.mat('stone', MARBLE).box(bu, bv, a + 0.5, b + 0.5, g + h - 0.35, g + h, 0, true);
     if (a > 9) for (let i = 0; i <= a / 5; i++) for (const s of [-1, 1]) L.box(bu - a / 2 + 0.2 + i * 4.9, bv + s * (b / 2 - 0.2), 0.2, 0.2, g - 0.4, g + h - 0.35);
     L.light(bu, bv + b / 2, 8, [0.6, 0.52, 0.38]);
@@ -385,7 +412,7 @@ function flag(L, u, v, dir, design, h, H, w, t) {
     kind = design[0],
     C = design.slice(1),
     N = 6;
-  L.mat('metal', [206, 210, 210]).rod([u, v, g - 0.3], [u, v, g + H], H * 0.0075, 6, H * 0.0045);
+  L.mat('metal', [236, 240, 240]).rod([u, v, g - 0.3], [u, v, g + H], H * 0.0075, 6, H * 0.0045);
   L.mat('metal', [214, 176, 84]).lathe(u, v, [[g + H, 0], [g + H + 0.1, 0.1], [g + H + 0.2, 0]], 5);
   // cloth: x 0..1 away from the pole, y 0..1 down; it ripples and sags towards the free end
   const at = (x, y, o = 0) => {

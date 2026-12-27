@@ -10,7 +10,7 @@ const PI = Math.PI,
   RED = [196, 17, 9],
   BLUE = [24, 62, 208],
   GOLD = [186, 118, 34],
-  LIT = { flood: 0.13 };
+  LIT = { flood: 0.07 };
 const SKIN = 0.65, // the new front stands this far off the map's walls, enough to cover their cornices
   N = 61.2, // north end of the front, at 51st Street
   E = 38, // where the theatre starts
@@ -172,15 +172,25 @@ function entrance(L, F, end) {
       doors = six ? i < 8 || i > 13 : i < 9;
     // lobby seen through the glass: floor, warm wall, bright ceiling
     for (const [y0, y1, col] of [
-      [g, g + 0.5, [44, 20, 11]],
-      [g + 0.5, 1.75, [88, 50, 22]],
-      [1.75, 2.3, [112, 68, 31]],
-      [2.3, 2.56, [176, 122, 62]],
+      [g, g + 0.5, [40, 18, 11]],
+      [g + 0.5, 1.75, [78, 47, 26]],
+      [1.75, 2.3, [100, 66, 38]],
+      [2.3, 2.56, [170, 126, 76]],
     ]) {
       L.mat('glow', col);
       F.pane(l, r, d, y0, y1);
     }
     if (doors) {
+      // red drapes, a dark column and wall lamps further in
+      const m = i % 2 ? -0.55 : 0.6;
+      L.mat('glow', [62, 12, 9]);
+      F.pane(l, l + 0.36, d + 0.03, g + 0.3, 2.3);
+      F.pane(r - 0.36, r, d + 0.03, g + 0.3, 2.3);
+      L.mat('glow', [44, 26, 16]);
+      F.pane(c + m - 0.13, c + m + 0.13, d + 0.03, g + 0.4, 2.44);
+      L.mat('glow', [196, 148, 88]);
+      for (const k of [m > 0 ? -0.55 : 0.55, m + 0.36 * Math.sign(-m), 0.12 * Math.sign(m)])
+        F.pane(c + k - 0.035, c + k + 0.035, d + 0.035, 1.5, 1.95);
       L.mat('metal', [168, 132, 78]);
       F.box(l, l + 0.09, d, d + 0.12, g, 2.56);
       F.box(r - 0.09, r, d, d + 0.12, g, 2.56);
@@ -217,8 +227,8 @@ function entrance(L, F, end) {
   L.mat('glow', [116, 18, 14]);
   F.pane(0, 1.5, D + 0.1, 0.45, 2.3);
   L.mat('glow', [150, 104, 46]);
-  F.text('MUSIC', 0.75, D + 0.12, 1.75, 0.26, 0.018);
-  F.text('HALL', 0.75, D + 0.12, 1.35, 0.26, 0.018);
+  F.text('MUSIC', 0.75, D + 0.15, 1.75, 0.27, 0.026);
+  F.text('HALL', 0.75, D + 0.15, 1.35, 0.27, 0.026);
   F.pane(0.3, 1.2, D + 0.12, 1.02, 1.08);
   F.pane(0.45, 1.05, D + 0.12, 0.82, 0.88);
   // hood: reaches past the map's shop awnings and signs, so none of them show
@@ -226,6 +236,17 @@ function entrance(L, F, end) {
     h1 = six ? end + 0.6 : end;
   L.mat('metal', [126, 122, 116]);
   F.box(h0, h1, D - 0.1, 1.45, 2.66, SOF, true);
+  // a cove where the hood meets the ceiling, deep enough for the shops' hanging signs
+  if (six) {
+    F.box(1.9, h1, 1.4, 1.95, 4, SOF, true);
+    // ticket sign at the corner end of the hood
+    L.mat('steel', DARK);
+    F.box(-1.45, 1.9, 1.4, 1.95, 2.9, SOF, true);
+    L.mat('glow', GOLD);
+    F.text('TICKETS', 0.22, 2.02, 3.4, 0.46, 0.026);
+    F.box(-1.3, 1.75, 1.93, 1.99, 3.1, 3.15, true);
+    F.box(-1.3, 1.75, 1.93, 1.99, 4.1, 4.15, true);
+  }
   L.mat('glow', [170, 104, 40]);
   F.box(h0 + 0.1, h1 - 0.1, 1.4, 1.5, 2.72, 2.8, true);
   F.box(h0 + 0.1, h1 - 0.1, 1.4, 1.5, 4.2, 4.28, true);
@@ -319,16 +340,16 @@ function marquee(L, six, fif) {
   }
   // letter boards let into the lower tier
   for (const [F, s, w, d, str] of [
-    [six, 14, 9.2, MW, 'HAPPY HOLIDAYS'],
-    [six, 47, 9.2, MW, 'HAPPY HOLIDAYS'],
+    [six, 14, 10.6, MW, 'HAPPY HOLIDAYS'],
+    [six, 47, 10.6, MW, 'HAPPY HOLIDAYS'],
     [fif, 13, 6, MZ, 'ON STAGE'],
   ]) {
     L.mat('metal', [214, 208, 196]);
     F.box(s - w / 2 - 0.12, s + w / 2 + 0.12, d - 0.05, d + 0.16, 4.42, 5.88, true);
-    L.mat('glow', [150, 128, 92]);
+    L.mat('glow', [112, 92, 62]);
     F.pane(s - w / 2, s + w / 2, d + 0.19, 4.54, 5.76);
-    L.mat('trim', [120, 14, 12]);
-    F.text(str, s, d + 0.24, 4.8, str.length > 8 ? 0.68 : 0.72, 0.05);
+    L.mat('cable', [26, 6, 6]);
+    F.text(str, s, d + 0.28, 4.76, 0.76, 0.06);
   }
   // name in neon standing on the upper tier
   const name = (F, str, s, d, h) => {
@@ -531,7 +552,7 @@ function theatre(L) {
 function plaque(L, F, s, kind) {
   const R = 2.75,
     Y = 21.4,
-    M = (name, c) => L.mat(name, c, { flood: 0.85 }),
+    M = (name, c) => L.mat(name, c, { flood: 0.55 }),
     put = (d, depth, P, H = []) => {
       const g = (r) => r.map(([x, y]) => [x * R, Y + y * R]);
       F.slab(s, d, depth, g(P), H.map(g));

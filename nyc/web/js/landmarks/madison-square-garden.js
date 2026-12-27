@@ -27,7 +27,8 @@ landmark({
 });
 
 // ---------------------------------------------------------------- the Garden
-const CONCRETE = [178, 163, 142],
+const CONCRETE = [190, 175, 153],
+  VALLEY = [166, 151, 130],
   JOINT = [122, 110, 94],
   R = 64.3, // radius of the drum's wall
   RT = 72.4; // and of the stair towers round it
@@ -43,9 +44,10 @@ const WINGS = [
   [246, 294, 69.2, 38],
   [303, 327, RT, 38],
 ];
-const covered = (a) => WINGS.reduce((h, w) => (a > w[0] && a < w[1] ? w[3] : h), 0);
+// height hidden from view at an angle. The two gaps beside the avenue front stay open down to the plaza
+const covered = (a) => ((a > 57 && a < 63) || (a > 117 && a < 123) ? 0 : WINGS.reduce((h, w) => (a > w[0] && a < w[1] ? w[3] : h), 0));
 
-// ribbed precast panels on a curve. at(i) says how high panel i starts
+// ribbed precast panels on a curve. y0 may be a function of the angle
 function panels(L, a0, a1, r, n, y0, y1) {
   const w = (a1 - a0) / n,
     prof = [[0, -0.2], [0.06, -0.2], [0.06, 0], [0.16, 0], [0.16, 0.4], [0.28, 0.4], [0.28, 0], [0.46, 0], [0.46, 0.4], [0.58, 0.4], [0.58, 0], [0.76, 0], [0.76, 0.4], [0.88, 0.4], [0.88, 0], [1, 0], [1, -0.2]];
@@ -57,7 +59,8 @@ function panels(L, a0, a1, r, n, y0, y1) {
         b = a0 + (i + prof[k + 1][0]) * w,
         p = r + prof[k][1],
         q = r + prof[k + 1][1];
-      if (k < 2) L.mat('concrete', k ? CONCRETE : JOINT, { flood: 0.2, tint: 'cool' });
+      const rib = prof[k][1] > 0.1 && prof[k + 1][1] > 0.1;
+      L.mat('concrete', k === 0 ? JOINT : rib ? CONCRETE : VALLEY, { flood: 0.2, tint: 'cool' });
       L.quad(polar(a, p, lo), polar(b, q, lo), polar(b, q, y1), polar(a, p, y1));
     }
   }
@@ -71,6 +74,11 @@ const sector = (a0, a1, r0, r1, n) => [
 function screen(L, a, half, r, y0, y1, seed) {
   L.mat('metal', [42, 44, 48]);
   sweep(L, a - half - 0.5, a + half + 0.5, [[y0 - 0.5, r - 1.2], [y0 - 0.5, r - 0.12], [y1 + 0.5, r - 0.12], [y1 + 0.5, r - 1.2]], 14);
+  for (const s of [-1, 1]) {
+    const p = a + s * (half + 0.5),
+      q = [polar(p, r - 1.2, y0 - 0.5), polar(p, r - 0.12, y0 - 0.5), polar(p, r - 0.12, y1 + 0.5), polar(p, r - 1.2, y1 + 0.5)];
+    L.quad(...(s < 0 ? q : [q[1], q[0], q[3], q[2]]));
+  }
   L.mat('led', [255, 255, 255], { base: y0, top: y1, seed });
   sweep(L, a - half, a + half, [[y0, r], [y1, r]], 16);
 }
@@ -88,19 +96,22 @@ function garden(L) {
   L.mat('glow', [255, 214, 160]);
   for (let a = 3.75; a < 360; a += 7.5) if (!covered(a)) L.flat(L.ring(...polar(a, 62.4).slice(0, 2), 0.22, 6), 8.37, 'same', true);
 
-  // the drum: three courses of ribbed panels, 120 to a course, with shadow joints between
+  // the drum: two courses of tall ribbed panels, 120 to a course, with a shadow joint between
   const from = (y) => (a) => Math.max(y, covered(a) - 0.3);
-  panels(L, 0, 360, R, 120, from(9.7), 21);
-  panels(L, 0, 360, R, 120, from(21.22), 32.5);
-  panels(L, 0, 360, R, 120, from(32.72), 43.9);
+  panels(L, 0, 360, R, 120, from(9.7), 26.7);
+  panels(L, 0, 360, R, 120, from(26.92), 43.9);
   L.mat('concrete', JOINT);
-  for (const y of [20.9, 32.4]) L.lathe(0, 0, [[y, R - 0.15], [y + 0.42, R - 0.15]], 120);
+  L.lathe(0, 0, [[26.6, R - 0.15], [27.02, R - 0.15]], 120);
   L.lathe(0, 0, [[43.8, R - 0.25], [44.3, R - 0.25]], 90);
   L.mat('glow', [96, 128, 196]);
   L.lathe(0, 0, [[43.95, R - 0.1], [44.1, R - 0.1]], 90);
   L.mat('concrete', [188, 174, 154], { flood: 0.25, tint: 'cool' });
   L.lathe(0, 0, [[44.2, R - 0.3], [44.2, R + 0.55], [46, R + 0.55], [46, R - 0.6], [44.6, R - 0.6]], 90, { smooth: false });
 
+  // the inside is closed off, so the roof is solid from below too
+  L.mat('concrete', [96, 94, 90]);
+  L.lathe(0, 0, [[42.3, 59.3], [-0.9, 59.3]], 36);
+  L.flat(L.ring(0, 0, 59.4, 36), 42.3, 'same', true);
   // cable roof: a shallow dish with 48 seams, a hub and rings of plant
   L.mat('concrete', [172, 173, 171]);
   L.lathe(0, 0, [[44.7, R - 0.5], [43.6, 44], [42.9, 22], [42.7, 0]], 48);
@@ -109,9 +120,9 @@ function garden(L) {
     const a = i * 7.5,
       s = (r, d, y) => [Math.cos(a * DEG) * r - Math.sin(a * DEG) * d, Math.sin(a * DEG) * r + Math.cos(a * DEG) * d, y];
     for (const [r0, y0, r1, y1] of [[7, 42.9, 22, 43.02], [22, 43.02, 44, 43.72], [44, 43.72, 63.6, 44.82]])
-      L.quad(s(r0, 0.2, y0), s(r0, -0.2, y0), s(r1, -0.2, y1), s(r1, 0.2, y1));
+      L.quad(s(r0, 0.13, y0), s(r0, -0.13, y0), s(r1, -0.13, y1), s(r1, 0.13, y1));
   }
-  L.mat('metal', [168, 172, 174]);
+  L.mat('concrete', [156, 158, 158]);
   L.cyl(0, 0, 7, 42.6, 44.1, 24);
   L.cyl(0, 0, 3, 44.1, 45.4, 16);
   for (let i = 0; i < 24; i++) {
@@ -145,17 +156,19 @@ function garden(L) {
       s = Math.sin(r),
       f = u > 0 ? 1 : -1,
       out = [u + 0.7071 * f * 2.1, v + 0.7071 * 2.1];
-    L.facade('glass', [150, 168, 172], { shop: true, seed: 21 });
-    L.prism(L.rect(u, v, 13, 4.2, r), -0.6, 3.1, { roof: false, base: 0 });
+    L.mat('glow', [84, 82, 74]);
+    L.prism(L.rect(u, v, 13, 4.2, r), -0.6, 3.1, { roof: false });
+    L.mat('metal', [92, 98, 102]);
+    for (let k = -5; k <= 5; k++) if (k) for (const d of [-2.13, 2.13]) L.box(u + c * k * 1.2 - s * d, v + s * k * 1.2 + c * d, 0.09, 0.09, -0.6, 3.1, r);
     L.mat('metal', [62, 66, 70]);
     for (const k of [-6.6, 0, 6.6]) for (const d of [-2.2, 2.2]) L.box(u + c * k - s * d, v + s * k + c * d, 0.22, 0.22, -0.6, 3.1, r);
     L.box(u, v, 15, 6.2, 3.1, 3.75, r, true);
     // the lettering faces the corner: left to right as seen from there
     const dir = f > 0 ? 135 * DEG : 225 * DEG,
-      n = L.textWidth('PENN STATION', 0.42) / 2,
+      n = L.textWidth('PENN STATION', 0.46) / 2,
       q = [u + 0.7071 * f * 3.14, v + 0.7071 * 3.14];
     L.mat('glow', [220, 228, 240]);
-    L.text('PENN STATION', [q[0] - Math.cos(dir) * n, q[1] - Math.sin(dir) * n, 3.2], dir, 0.42, 0.035);
+    L.text('PENN STATION', [q[0] - Math.cos(dir) * n, q[1] - Math.sin(dir) * n, 3.2], dir, 0.46, 0.045);
     L.light(...out, 11, [0.8, 0.85, 0.9]);
   }
 }
@@ -190,7 +203,8 @@ function wing(L, [a0, a1, r, h]) {
   L.quad(polar(a0, R - 1, west ? y0 : -0.9), polar(a0, r + 0.4, west ? y0 : -0.9), polar(a0, r + 0.4, h), polar(a0, R - 1, h));
   L.quad(polar(a1, r + 0.4, west ? y0 : -0.9), polar(a1, R - 1, west ? y0 : -0.9), polar(a1, R - 1, h), polar(a1, r + 0.4, h));
   L.mat('concrete', [158, 158, 154]);
-  L.flat(sector(a0, a1, R - 0.5, r + 0.3, Math.min(n, 12)), h - 0.25, 'same');
+  const top = sector(a0, a1, R - 0.5, r + 0.3, Math.min(n, 12));
+  L.flat(top, h - 0.25, 'same').flat(top, west ? y0 : h - 0.6, 'same', true);
 }
 
 // Eighth Avenue: a straight-fronted block, 70 m wide, glass over a deep canopy, with the name along the top
@@ -304,20 +318,30 @@ function along(a, b) {
     line: (L, P, y0, y1) => {
       for (let i = 0; i + 1 < P.length; i++) L.quad(at(...P[i], y0), at(...P[i + 1], y0), at(...P[i + 1], y1), at(...P[i], y1));
     },
-    shelf: (L, s0, s1, d0, d1, h) => L.quad(at(s0, d0, h), at(s1, d0, h), at(s1, d1, h), at(s0, d1, h)),
+    // a block fixed to a wall: front and ends, top and underside only if asked
+    block: (L, s, d, w, t, y0, y1, top, under) => {
+      const [p, q, f, g] = [s - w / 2, s + w / 2, d - t / 2, d + t / 2];
+      L.quad(at(p, f, y0), at(q, f, y0), at(q, f, y1), at(p, f, y1));
+      L.quad(at(p, g, y0), at(p, f, y0), at(p, f, y1), at(p, g, y1));
+      L.quad(at(q, f, y0), at(q, g, y0), at(q, g, y1), at(q, f, y1));
+      if (top) L.quad(at(p, f, y1), at(q, f, y1), at(q, g, y1), at(p, g, y1));
+      if (under) L.quad(at(p, g, y0), at(q, g, y0), at(q, f, y0), at(p, f, y0));
+    },
     box: (L, s, d, w, t, y0, y1, under) => L.box(...at(s, d).slice(0, 2), w, t, y0, y1, Math.atan2(y, x), under),
   };
 }
 const STONE = (L, flood = 0.25, k = 1) => L.mat('stone', GRANITE.map((c) => Math.round(c * k)), { flood, tint: 'warm' });
 
 function pilaster(L, W, s, w = 1.5) {
-  W.box(L, s, 0.2, w, 0.62, Y0, 20);
-  W.box(L, s, 0.2, w + 0.4, 0.95, Y0, Y0 + 0.55);
+  const cap = (g, f, y) => [W.at(s - g, 0.55, y), W.at(s - g, f, y), W.at(s + g, f, y), W.at(s + g, 0.55, y)];
+  W.block(L, s, 0.22, w, 0.66, Y0, 19.9);
+  W.block(L, s, 0.15, w + 0.4, 0.85, Y0, Y0 + 0.55, true);
+  W.block(L, s, 0.2, w + 0.16, 0.86, 19.62, 19.8, true, true);
   // a plain leafy bell and its abacus
-  const r = (g, t, d) => L.rect(...W.at(s, d).slice(0, 2), g, t, W.rot);
-  L.loft(r(w - 0.05, 0.7, 0.2), 19.85, r(w + 0.6, 1.2, 0.2), 21.1);
-  W.box(L, s, 0.2, w + 0.75, 1.35, 21.1, Y1 + 0.02);
-  W.box(L, s, 0.2, w + 0.12, 0.8, 19.7, 19.88, true);
+  const lo = cap(w / 2 - 0.03, -0.13, 19.8),
+    hi = cap(w / 2 + 0.3, -0.42, 21.1);
+  for (let i = 0; i < 3; i++) L.quad(lo[i], lo[i + 1], hi[i + 1], hi[i]);
+  W.block(L, s, 0.05, w + 0.75, 1.05, 21.1, Y1 + 0.02, false, true);
 }
 
 // a street front: giant pilasters with tall bronze windows between
@@ -341,9 +365,9 @@ function bays(L, a, b, n, seed) {
     W.face(L, c - hw, c + hw, 0.5, wy1, Y1);
     W.line(L, [[c - hw, 0.5], [c - hw, 1.1]], wy0, wy1);
     W.line(L, [[c + hw, 1.1], [c + hw, 0.5]], wy0, wy1);
-    W.box(L, c, 0.55, 2 * hw + 0.5, 0.6, wy0 - 0.3, wy0);
-    W.box(L, c, 0.3, 2 * hw + 0.7, 0.7, wy1, wy1 + 0.4, true);
-    W.box(L, c, -0.32, 2.5, 0.2, 1.1, 4.3); // surround of the basement window
+    W.block(L, c, 0.55, 2 * hw + 0.5, 0.6, wy0 - 0.3, wy0, true);
+    W.block(L, c, 0.3, 2 * hw + 0.7, 0.7, wy1, wy1 + 0.4, false, true);
+    W.block(L, c, -0.32, 2.5, 0.2, 1.1, 4.3); // surround of the basement window
   }
   L.facade('glass', [86, 92, 88], { seed });
   for (let i = 0; i < n; i++) {
@@ -357,11 +381,16 @@ function bays(L, a, b, n, seed) {
   L.mat('metal', [66, 72, 62]);
   for (let i = 0; i < n; i++) {
     const c = m + (i + 0.5) * p;
-    for (const y of [11.35, 15.3]) W.box(L, c, 1.05, 2 * hw, 0.3, y, y + 1);
+    for (const y of [11.35, 15.3]) W.face(L, c - hw, c + hw, 0.95, y, y + 1);
     W.face(L, c - 0.09, c + 0.09, 1.03, wy0, wy1);
   }
 }
 
+// half a turned shape seen from within: rows of [y, radius] round (u, v), swept from heading g half a turn
+function cove(L, u, v, g, rows, n) {
+  const p = (i, [y, r]) => [u + Math.cos(g + (i / n) * Math.PI) * r, v + Math.sin(g + (i / n) * Math.PI) * r, y];
+  for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i < n; i++) L.quad(p(i + 1, rows[k]), p(i, rows[k]), p(i, rows[k + 1]), p(i + 1, rows[k + 1]));
+}
 // a pavilion front with a great arched niche between paired pilasters
 function niche(L, a, b, door) {
   const W = along(a, b),
@@ -375,15 +404,14 @@ function niche(L, a, b, door) {
   // the hollow
   const o = W.at(c, 1.4),
     g = W.rot,
-    arc = { arc: [g, g + Math.PI] },
     sp = top - r;
   STONE(L, 0.5, 0.95);
-  L.lathe(o[0], o[1], [[y, r], [sp, r]], 14, arc);
-  L.lathe(o[0], o[1], [0, 0.28, 0.56, 0.84, 1.12, 1.35, 1.57].map((t) => [sp + r * Math.sin(t), r * Math.cos(t)]), 14, arc);
+  cove(L, o[0], o[1], g, [[y, r], [sp, r]], 14);
+  cove(L, o[0], o[1], g, [0, 0.3, 0.6, 0.9, 1.2, 1.57].map((t) => [sp + r * Math.sin(t), r * Math.cos(t)]), 14);
   L.flat([[-r, 0], [r, 0], ...Array.from({ length: 9 }, (_, i) => [r * Math.cos((i * Math.PI) / 8), 0.9 + r * Math.sin((i * Math.PI) / 8)])].map(([s, d]) => W.at(c + s, 0.5 + d).slice(0, 2)), y, 'same');
   STONE(L, 0.34);
   // impost, archivolt, keystone, plaque
-  for (const h of [y, sp]) L.lathe(o[0], o[1], [[h, r - 0.02], [h, r - 0.16], [h + 0.35, r - 0.16], [h + 0.35, r - 0.02]], 14, arc);
+  for (const h of [y, sp]) cove(L, o[0], o[1], g, [[h, r], [h, r - 0.16], [h + 0.35, r - 0.16], [h + 0.35, r]], 14);
   L.slab(W.at(0, 0.28).slice(0, 2), W.at(W.l, 0.28).slice(0, 2), 0.25, L.opening(c, 2 * r + 1.1, y - 0.25, top + 0.55, 'round', 14), [L.opening(c, 2 * r, y, top, 'round', 14)], { back: false });
   W.box(L, c, 0.25, 0.8, 0.8, top - 0.25, top + 1, true);
   W.box(L, c, 0.35, 5.6, 0.4, top + 1.25, top + 2.75, true);
@@ -412,10 +440,10 @@ function corinthian(L, u, v) {
     y = Y1 - 1.95,
     P = (a, q, h) => [u + Math.cos(a) * q, v + Math.sin(a) * q, h];
   L.box(u, v, 2.2, 2.2, Y0, Y0 + 0.32);
-  L.lathe(u, v, [[Y0 + 0.32, 1.06], [Y0 + 0.42, 1.12], [Y0 + 0.58, 1.02], [Y0 + 0.72, 0.9], [Y0 + 0.86, 0.96], [Y0 + 1, 0.82]], 14);
+  L.lathe(u, v, [[Y0 + 0.32, 1.06], [Y0 + 0.44, 1.12], [Y0 + 0.66, 0.9], [Y0 + 0.84, 0.96], [Y0 + 1, 0.82]], 12);
   L.loft(star(r), Y0 + 1, star(r), Y0 + 6);
   L.loft(star(r), Y0 + 6, star(r * 0.86), y);
-  L.lathe(u, v, [[y, 0.76], [y + 0.12, 0.8], [y + 0.16, 0.66], [y + 1, 0.7], [y + 1.62, 0.98]], 12);
+  L.lathe(u, v, [[y, 0.8], [y + 0.14, 0.8], [y + 0.15, 0.68], [y + 1, 0.7], [y + 1.68, 0.98]], 10);
   for (let i = 0; i < 16; i++) {
     const t = i % 2,
       a = i * 22.5 * DEG,
@@ -451,7 +479,7 @@ function vault(L, c0, c1, e0, e1, y0, rise, turned) {
         y = y0 + up + rise * (1 - (Math.cosh(k * x) - 1) / (Math.cosh(k) - 1));
       return turned ? [e, c, y] : [c, e, y];
     },
-    q = (a, b, c, d) => (turned ? L.quad(d, c, b, a) : L.quad(a, b, c, d));
+    q = (a, b, c, d) => (turned ? L.quad(a, b, c, d) : L.quad(d, c, b, a));
   // curb
   L.mat('metal', [92, 98, 102]);
   const w = turned ? [(e0 + e1) / 2, (c0 + c1) / 2, e1 - e0 + 0.5, c1 - c0 + 0.5] : [(c0 + c1) / 2, (e0 + e1) / 2, c1 - c0 + 0.5, e1 - e0 + 0.5];
@@ -460,16 +488,22 @@ function vault(L, c0, c1, e0, e1, y0, rise, turned) {
   for (let j = 0; j < m; j++)
     for (let i = 0; i < n; i++) {
       const h = Math.abs(Math.sin(i * 12.9 + j * 78.2 + c0) * 43758.5) % 1,
-        g = 0.9 + h * 0.16;
-      L.mat('glow', [112 * g, 114 * g, 110 * g].map(Math.round));
+        // panes are brighter towards the crown and on one flank, as if catching the sky
+        x = (i + 0.5) / n,
+        g = 0.62 + 0.4 * Math.sin(x * Math.PI) + (x < 0.5 ? 0.1 : 0) + h * 0.1;
+      L.mat('glow', [88 * g, 92 * g, 88 * g].map(Math.round));
       q(pt(i, e0 + j * step), pt(i, e0 + (j + 1) * step), pt(i + 1, e0 + (j + 1) * step), pt(i + 1, e0 + j * step));
     }
-  L.mat('glow', [98, 98, 92]);
-  for (const e of [e0, e1]) for (let i = 0; i < n; i++) L.quad([...pt(i, e).slice(0, 2), y0], [...pt(i + 1, e).slice(0, 2), y0], pt(i + 1, e), pt(i, e));
-  L.mat('metal', [150, 156, 160]);
+  L.mat('glow', [74, 76, 72]);
+  for (const e of [e0, e1])
+    for (let i = 0; i < n; i++) {
+      const [f, g] = (e === e0) !== !!turned ? [i, i + 1] : [i + 1, i];
+      L.quad([...pt(f, e).slice(0, 2), y0], [...pt(g, e).slice(0, 2), y0], pt(g, e), pt(f, e));
+    }
+  L.mat('steel', [214, 219, 222]);
   for (let j = 0; j <= m; j++) {
     const e = e0 + j * step,
-      t = j % 4 === 0 || j === m ? 0.22 : 0.1;
+      t = j % 4 === 0 || j === m ? 0.3 : 0.12;
     for (let i = 0; i < n; i++) q(pt(i, e - t, 0.09), pt(i, e + t, 0.09), pt(i + 1, e + t, 0.09), pt(i + 1, e - t, 0.09));
   }
   for (let i = 1; i < n; i++) q(pt(i - 0.05, e0, 0.07), pt(i - 0.05, e1, 0.07), pt(i + 0.05, e1, 0.07), pt(i + 0.05, e0, 0.07));
@@ -489,14 +523,13 @@ function shell(L, P) {
 }
 function modillions(L, a, b) {
   const W = along(a, b),
-    n = Math.round(W.l / 1.5);
+    n = Math.round(W.l / 2);
   for (let i = 0; i < n; i++) {
     const s = ((i + 0.5) * W.l) / n;
-    W.line(L, [[s - 0.2, -0.3], [s - 0.2, -1], [s + 0.2, -1], [s + 0.2, -0.3]], 24.25, 24.56);
-    W.shelf(L, s - 0.2, s + 0.2, -1, -0.3, 24.25);
+    W.block(L, s, -0.65, 0.5, 0.7, 24.24, 24.56, false, true);
   }
 }
-const box = (L, u0, u1, v0, v1, y0, y1, roof) => L.prism([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], y0, y1, { roof });
+const box = (L, u0, u1, v0, v1, y0, y1, roof) => L.prism([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], y0, y1, { roof, bottom: true });
 
 function farley(L) {
   const u = (x) => x + C,
@@ -505,7 +538,7 @@ function farley(L) {
   shell(L, NEW);
 
   // ---- Eighth Avenue: the steps, 20 columns, the wall behind them
-  STONE(L, 0.3, 0.95);
+  STONE(L, 0.16, 0.95);
   L.stairs([C, 107.9], [C, 119.3], 88.6, -0.05, Y0, 31);
   L.foot(L.rect(C, 113.8, 88.6, 11.8), -0.05);
   L.flat(L.rect(C, 123.9, 89, 9.4), Y0 + 0.02, 'same');
@@ -519,9 +552,9 @@ function farley(L) {
     L.rod([u(x), 108, 0.95], [u(x), 119.4, Y0 + 0.95], 0.035, 5);
     for (const t of [0, 0.33, 0.67, 1]) L.rod([u(x), 108 + 11.4 * t, 0.1 + 5.2 * t], [u(x), 108 + 11.4 * t, 0.95 + 5.35 * t], 0.03, 4);
   }
-  STONE(L, 0.42);
+  STONE(L, 0.5);
   for (let i = 0; i < 20; i++) corinthian(L, u(-42.75 + i * 4.5), 121.55);
-  STONE(L, 0.55, 0.92);
+  STONE(L, 0.2, 0.9);
   L.flat(L.rect(C, 124.6, 89, 8.2), Y1 + 0.03, 'same', true);
   L.wall([u(-44.5), 128], [u(44.5), 128], Y0, Y1, 0.9, Array.from({ length: 19 }, (_, i) => ({ c: 44.5 - 40.5 + i * 4.5, w: 2.5, y0: Y0 + 0.02, y1: 16.6, kind: 'flat', glass: [112, 84, 50] })));
   const B = along([u(-44.5), 128], [u(44.5), 128]);
@@ -538,9 +571,9 @@ function farley(L) {
     for (const s of [-1.2, -0.4, 0.4, 1.2]) B.face(L, c + s - 0.07, c + s + 0.07, 0.45, Y0, 16.6);
     for (const [y, h] of [[9.1, 0.9], [11.6, 0.12], [14.1, 0.12], [16.4, 0.2]]) B.face(L, c - 1.25, c + 1.25, 0.43, y, y + h);
   }
-  STONE(L, 0.34);
   for (const s of [-1, 1]) {
     // the pavilion's return behind the end columns
+    STONE(L, 0.3);
     const a = [u(s * 44.5), s > 0 ? 128.2 : 119.6],
       b = [u(s * 44.5), s > 0 ? 119.6 : 128.2],
       W = along(a, b);
@@ -603,7 +636,7 @@ function farley(L) {
   STONE(L, 0.15);
   mould(L, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]], [[31.4, 0], [31.4, 0.5], [31.9, 0.5], [31.9, -0.4], [31.6, -0.4]]);
   L.mat('concrete', roofing);
-  for (const r of [[a0, a1, b0, d0], [a0, a1, d1, b1], [a0, c0, d0, d1], [c1, a1, d0, d1]]) L.flat([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]], 31.6, 'same');
+  for (const r of [[a0, a1, b0, d0], [a0, a1, d1, b1], [a0, c0, d0, d1], [c1, a1, d0, d1]]) L.flat([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]], 31.6, 'same').flat([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]], 31.4, 'same', true);
   L.flat([[c0, d0], [c1, d0], [c1, d1], [c0, d1]], 17.9, 'same');
   STONE(L, 0.25);
   box(L, u(-15), u(15), 125.4, 131.9, ROOF, 30, roofing);
@@ -677,7 +710,8 @@ function farleyFar(L) {
   const a0 = u(-44.4), a1 = u(44.4), b0 = 131.9, b1 = 215.3, c0 = u(-39.3), c1 = u(39.3), d0 = 144.4, d1 = 196.4;
   L.mat('stone', [196, 188, 172], { flood: 0.12 });
   L.prism([[a0, b0], [a1, b0], [a1, b1], [a0, b1]], 26, 31.8, { roof: false });
-  L.prism([[c0, d0], [c1, d0], [c1, d1], [c0, d1]], 18, 31.8, { roof: false });
+  const court = [[c0, d0], [c0, d1], [c1, d1], [c1, d0]];
+  for (let i = 0; i < 4; i++) L.quad([...court[i], 18], [...court[(i + 1) % 4], 18], [...court[(i + 1) % 4], 31.8], [...court[i], 31.8]);
   L.mat('concrete', roofing);
   for (const r of [[a0, a1, b0, d0], [a0, a1, d1, b1], [a0, c0, d0, d1], [c1, a1, d0, d1]]) L.flat([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]], 31.8, 'same');
   for (const r of [[u(-57.4), a0, b0, 221.9], [a1, u(57.4), b0, 221.9], [a0, a1, b1, 221.9]]) L.flat([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]], 27.1, 'same');
@@ -686,7 +720,7 @@ function farleyFar(L) {
   L.mat('stone', [176, 170, 156]);
   box(L, u(-44.5), u(44.5), 242.2, 337, 27, 31, roofing);
   box(L, -18.3, 17.6, 261, 314, 31, 38, roofing);
-  L.mat('glow', [108, 108, 102]);
+  L.mat('glow', [84, 87, 83]);
   const arch = (i) => 5.2 * (1 - (2 * i / 6 - 1) ** 2);
   for (let k = 0; k < 4; k++)
     for (let i = 0; i < 6; i++) {
