@@ -1,1 +1,1 @@
-{ "name": "enhance-prompt", "version": "0.1.0", "description": "An Enhance prompt button above the prompt box that rewrites your draft to be clearer and more ambitious", "types": "./types/index.d.ts" }
+{ "name": "enhance-prompt", "version": "0.3.0", "description": "An Enhance prompt button above the prompt box that rewrites your draft to be clearer and more ambitious", "types": "./types/index.d.ts" }

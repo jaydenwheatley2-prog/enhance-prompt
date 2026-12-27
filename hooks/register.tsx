@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import type { Phase } from '../types'
 
@@ -38,13 +38,20 @@ const recentConversation = async ($: EngineInterface): Promise<string> => {
   }
 }
 
+// Who can be the person at the keyboard: the terminal, or an app's own box.
+const PEOPLE: readonly string[] = ['composer', 'bridge', 'sdk', 'unclassified']
+
 let stop: AbortController | undefined
 
-const rewrite = async (
+// What a field holds as the person types; a press reads it from here.
+let typed = ''
+
+/** The better prompt, or undefined where the draft should stay as it is. */
+const improve = async (
   $: EngineInterface,
   draft: string,
   signal: AbortSignal,
-): Promise<Phase> => {
+): Promise<string | undefined> => {
   const context = await recentConversation($)
   const reply = await $.model.complete(
     {
@@ -60,23 +67,28 @@ const rewrite = async (
     { signal },
   )
 
-  if (signal.aborted) return IDLE
+  if (signal.aborted) return undefined
 
-  if (!reply.isAnswered) {
-    $.ui.toast(
-      reply.reason === 'aborted'
-        ? 'Enhancing took too long. Your prompt is unchanged.'
-        : "Couldn't enhance the prompt. Your prompt is unchanged.",
-    )
-    return IDLE
+  const better = reply.isAnswered ? reply.text.trim() : ''
+  if (better === '') {
+    $.ui.toast("Couldn't enhance the prompt, so it was left as you wrote it.")
+    return undefined
   }
-
-  let better = reply.text.trim()
-  if (better === '') return IDLE
 
   // An attachment lives in the draft as its placeholder: never lose one.
   const lost = (draft.match(PLACEHOLDER) ?? []).filter(p => !better.includes(p))
-  if (lost.length > 0) better += `\n\n${lost.join(' ')}`
+
+  return lost.length > 0 ? `${better}\n\n${lost.join(' ')}` : better
+}
+
+/** The terminal: the draft can be read, so it is rewritten in the box. */
+const enhanceInBox = async (
+  $: EngineInterface,
+  draft: string,
+  signal: AbortSignal,
+): Promise<Phase> => {
+  const better = await improve($, draft, signal)
+  if (better === undefined) return IDLE
 
   // The person may have typed on, or sent it, while the model wrote.
   const now = await $.prompt.read()
@@ -97,33 +109,97 @@ const rewrite = async (
   return { kind: 'done', original: draft }
 }
 
-const enhance = async ($: EngineInterface) => {
+const isCommand = (draft: string) => /^\s*[/!]/.test(draft)
+
+/** Runs one piece of work at a time, busy meanwhile, ending in its phase. */
+const run = async (
+  $: EngineInterface,
+  fallback: Phase,
+  work: (signal: AbortSignal) => Promise<Phase>,
+) => {
   if (stop !== undefined) return
   const mine = new AbortController()
   stop = mine
+  let result = fallback
 
   try {
-    const { text: draft } = await $.prompt.read()
-
-    if (draft.trim() === '') {
-      $.ui.toast('Type a prompt first, then press Enhance prompt.')
-      return
-    }
-    if (/^\s*[/!]/.test(draft)) {
-      $.ui.toast('Commands are left as they are.')
-      return
-    }
-
-    await update($, phase, () => ({ kind: 'busy' }))
-    let result: Phase = IDLE
-    try {
-      result = await rewrite($, draft, mine.signal)
-    } catch {
-      $.ui.toast("Couldn't enhance the prompt.")
-    }
-    await update($, phase, () => result)
+    await update($, phase, (): Phase => ({ kind: 'busy' }))
+    result = await work(mine.signal)
+  } catch {
+    $.ui.toast("Couldn't enhance the prompt.")
   } finally {
     stop = undefined
+    await update($, phase, () => result)
+  }
+}
+
+/** The mod's own field, holding `draft`. */
+const compose = (draft: string): Phase => {
+  typed = draft
+
+  return { kind: 'compose', draft }
+}
+
+/** An app: the enhanced prompt is shown for the person to take. */
+const enhanceToShow = async (
+  $: EngineInterface,
+  draft: string,
+  signal: AbortSignal,
+  fallback: Phase,
+): Promise<Phase> => {
+  const better = await improve($, draft, signal)
+  if (better === undefined) return fallback
+  typed = better
+
+  return { kind: 'result', original: draft, text: better }
+}
+
+const enhance = ($: EngineInterface, surface: RenderSurface) =>
+  run($, IDLE, async signal => {
+    const { text: draft } = await $.prompt.read()
+    if (signal.aborted) return IDLE
+
+    if (draft.trim() === '') {
+      // An app that does not share its box reads as empty whatever it holds.
+      if (surface !== 'terminal') return compose('')
+      $.ui.toast('Type a prompt first, then press Enhance prompt.')
+      return IDLE
+    }
+    if (isCommand(draft)) {
+      $.ui.toast('Commands are left as they are.')
+      return IDLE
+    }
+
+    return surface === 'terminal'
+      ? enhanceInBox($, draft, signal)
+      : enhanceToShow($, draft, signal, IDLE)
+  })
+
+const enhanceTyped = async ($: EngineInterface, draft: string) => {
+  if (draft.trim() === '') {
+    $.ui.toast('Type or paste your prompt in the field first.')
+    return
+  }
+
+  const field: Phase = { kind: 'compose', draft }
+  await run($, field, signal => enhanceToShow($, draft, signal, field))
+}
+
+const copy = async ($: EngineInterface, text: string, surface: RenderSurface) => {
+  const { isCopied } = await $.ui.copy({ text, surface })
+  $.ui.toast(
+    isCopied
+      ? 'Copied. Paste it in the prompt box.'
+      : "This app didn't allow the copy. Click in the text, select all, and copy it.",
+  )
+}
+
+const use = async ($: EngineInterface, text: string, original: string) => {
+  const filled = await $.prompt.fill({ text, mode: 'replace' })
+  if (filled.isFilled) {
+    await update($, phase, (): Phase => ({ kind: 'done', original }))
+  } else {
+    $.ui.toast("This app didn't let me fill the prompt box. Copy the text instead.")
   }
 }
 
@@ -142,7 +218,11 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await update($, phase, now => (now.kind === 'done' ? IDLE : now))
+    if (PEOPLE.includes(e.origin.kind) && !e.isMeta) {
+      await update($, phase, now =>
+        now.kind === 'done' || now.kind === 'result' ? IDLE : now,
+      )
+    }
 
     return next(e)
   })
@@ -151,7 +231,11 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
 
     const now = await read($, phase)
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const close = () => update($, phase, () => IDLE)
+    const track = (value: string) => {
+      typed = value
+    }
 
     if (now.kind === 'busy') {
       return (
@@ -162,9 +246,71 @@ export const register: Register = on => {
       )
     }
 
+    if (now.kind === 'compose') {
+      return (
+        <Box flexDirection="column" gap="sm">
+          <Text dimColor>
+            This app doesn't share its prompt box, so type or paste your prompt here:
+          </Text>
+          <Input
+            key="draft"
+            rows={3}
+            value={now.draft}
+            placeholder="make a snake game"
+            submitLabel="enhance"
+            onInput={track}
+            onSubmit={value => enhanceTyped($, value)}
+          />
+          <Box gap="sm">
+            <Button
+              key="go"
+              label="✨ Enhance"
+              variant="primary"
+              onPress={() => enhanceTyped($, typed)}
+            />
+            <Button key="close" label="Close" onPress={close} />
+          </Box>
+        </Box>
+      )
+    }
+
+    if (now.kind === 'result') {
+      return (
+        <Box flexDirection="column" gap="sm">
+          <Text bold>✨ Your enhanced prompt (nothing has been sent)</Text>
+          <Input
+            key="result"
+            rows={8}
+            value={now.text}
+            submitLabel="copy"
+            onInput={track}
+            onSubmit={(value, input) => copy($, value, input.surface)}
+          />
+          <Box gap="sm">
+            <Button
+              key="copy"
+              label="Copy"
+              variant="primary"
+              onPress={() => copy($, typed, e.surface)}
+            />
+            <Button
+              key="use"
+              label="Put in prompt box"
+              onPress={() => use($, typed, now.original)}
+            />
+            <Button key="close" label="Close" onPress={close} />
+          </Box>
+        </Box>
+      )
+    }
+
     return (
       <Box gap="sm">
-        <Button key="enhance" label="✨ Enhance prompt" onPress={() => enhance($)} />
+        <Button
+          key="enhance"
+          label="✨ Enhance prompt"
+          onPress={() => enhance($, e.surface)}
+        />
         {now.kind === 'done' && (
           <Button key="undo" label="Undo" onPress={() => undo($, now.original)} />
         )}
